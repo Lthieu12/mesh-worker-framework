@@ -730,6 +730,8 @@ async fn worker_task(worker: Box<dyn Worker + Send>, normal_receiver_channel: Wo
 /// - Commands are reconstructed using their original batch indices.
 /// - Normal batches retain FIFO ordering.
 /// - Priority batches retain their internal order while following the LIFO policy between batches.
+/// - An individual command cannot bypass an incomplete batch.
+/// - Individual commands and batches retain the expected FIFO and LIFO scheduling policies.
 #[cfg(test)]
 mod batch_collector_tests {
     use super::BatchCollector;
@@ -751,6 +753,19 @@ mod batch_collector_tests {
         let batch_info = WorkerCommandBatchInfo::new(batch_id, batch_index, batch_count);
 
         WorkerCommandEnvelope::batch(command, batch_info)
+    }
+
+    /// Create a test envelope for an individual command.
+    fn create_test_single_envelope(message_id: &str, message_instance_id: MessageInstanceID, priority: bool) -> WorkerCommandEnvelope {
+        let sender_id = EntityID::new_external("TEST");
+        let receiver_id = WorkerID::new("TEST_WORKER");
+        let message_id = MessageID::new(message_id);
+
+        let message = WorkerMessage::new(&sender_id, &receiver_id, &message_id, message_instance_id, &());
+
+        let command = WorkerCommand::Message { message, inheritance_context: MessageInheritanceContext::default(), priority, unique: false };
+
+        WorkerCommandEnvelope::single(command)
     }
 
     /// Collect interleaved batches and return their execution order.
@@ -813,6 +828,57 @@ mod batch_collector_tests {
         received_message_ids
     }
 
+    /// Collect a batch interleaved with an individual command and return their execution order.
+    ///
+    /// The individual command arrives after the first batch command but before the batch is complete.
+    /// It must not bypass the incomplete batch.
+    fn collect_batch_and_single_interleaving(priority: bool) -> Vec<String> {
+        let mut batch_collector = BatchCollector::new();
+        let mut pending_commands = PendingCommands::new();
+
+        let batch_id = 300;
+
+        // The individual command is received between the two commands of the batch.
+        let incoming_envelopes = [create_test_batch_envelope(batch_id, 0, 2, "A0", 301, priority), create_test_single_envelope("B", 400, priority), create_test_batch_envelope(batch_id, 1, 2, "A1", 302, priority)];
+
+        for (received_index, envelope) in incoming_envelopes.into_iter().enumerate() {
+            batch_collector.push(envelope).expect("Valid test batch metadata must be accepted");
+
+            batch_collector.push_ready_commands(&mut pending_commands, priority);
+
+            match received_index {
+                // The batch is incomplete. No command can be transferred.
+                0 | 1 => {
+                    assert!(pending_commands.is_empty());
+                    assert!(batch_collector.has_incomplete_batch_at_front());
+                }
+
+                // The batch is complete. The batch and the following individual command are now ready.
+                2 => {
+                    assert!(!pending_commands.is_empty());
+                    assert!(!batch_collector.has_incomplete_batch_at_front());
+                }
+
+                _ => unreachable!(),
+            }
+        }
+
+        // All commands must have been transferred out of the collector.
+        assert!(batch_collector.items.is_empty());
+        assert!(batch_collector.batches.is_empty());
+
+        // Retrieve the commands in their final execution order.
+        let mut received_message_ids = Vec::new();
+
+        while let Some(command) = pending_commands.pop_next() {
+            let message_id = command.message_id().expect("Test command must contain a message ID");
+
+            received_message_ids.push(message_id.as_str().to_owned());
+        }
+
+        received_message_ids
+    }
+
     #[test]
     fn interleaved_batches_preserve_fifo_and_priority_ordering() {
         // Normal batches follow FIFO ordering between batches.
@@ -821,5 +887,15 @@ mod batch_collector_tests {
         // Priority batches follow LIFO ordering between batches,
         // while preserving the original order within each batch.
         assert_eq!(collect_interleaved_batches(true), vec!["B0", "B1", "A0", "A1"],);
+    }
+
+    #[test]
+    fn interleaved_single_command_does_not_bypass_incomplete_batch() {
+        // Normal commands follow FIFO ordering.
+        assert_eq!(collect_batch_and_single_interleaving(false), vec!["A0", "A1", "B"]);
+
+        // Priority commands follow LIFO ordering,
+        // while preserving the original order within the batch.
+        assert_eq!(collect_batch_and_single_interleaving(true), vec!["B", "A0", "A1"]);
     }
 }
