@@ -28,12 +28,12 @@ impl WorkerInfo {
     /// Converts the worker information into a human-readable terminal string.
     pub(crate) fn to_terminal_string(&self) -> String {
         format!(
-            "{:width_worker$} | {:width_father$} | {:width_state$}",
+            "{:width_worker$} | {:width_parent$} | {:width_state$}",
             EntityID::Worker(self.worker_id.clone()).to_short_string(terminal_worker_column::WORKER_ID_LEN,),
             self.parent_id.to_short_string(terminal_worker_column::PARENT_ID_LEN,),
             self.worker_state.as_str(),
             width_worker = terminal_worker_column::WORKER_ID_LEN,
-            width_father = terminal_worker_column::PARENT_ID_LEN,
+            width_parent = terminal_worker_column::PARENT_ID_LEN,
             width_state = terminal_worker_column::STATE_LEN,
         )
     }
