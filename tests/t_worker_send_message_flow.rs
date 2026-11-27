@@ -1,5 +1,5 @@
 //! Integration tests for worker MessageFlow lifecycle and propagation.
-//! 
+//!
 //!  - `test_worker_abort_cleans_up_active_message_flow`:
 //!   - Start a message flow and wait for the receiver to begin processing the message.
 //!   - Abort the receiver while its message callback is still running.
@@ -26,7 +26,7 @@
 //!   - Verify that the caller receives `Operation_Timeout` before the worker completes the message.
 //!   - Verify that the worker subsequently completes the message flow through `message_flow_end()`.
 //!   - Verify that the worker remains operational after the late completion.
-//! 
+//!
 //! - `test_queued_message_cannot_end_completed_message_flow`:
 //!   - Start a MessageFlow on a worker.
 //!   - Queue a child message while the MessageFlow is active.
@@ -68,13 +68,7 @@ impl Worker for CompletedMessageFlowTestWorker {
                 let worker_id = MWFWrk::get_current_worker_id()?;
 
                 // Queue a child message while the current MessageFlow is still active.
-                MWFWrk::send_message(
-                    &EntityID::new_worker(worker_id.clone()),
-                    &worker_id,
-                    &MessageID::new("CHILD"),
-                    &(),
-                )
-                .await?;
+                MWFWrk::send_message(&EntityID::new_worker(worker_id.clone()), &worker_id, &MessageID::new("CHILD"), &()).await?;
 
                 // Complete the MessageFlow before the child message is processed.
                 MWFWrk::message_flow_end(Ok(()))?;
@@ -82,16 +76,9 @@ impl Worker for CompletedMessageFlowTestWorker {
 
             "CHILD" => {
                 // A completed MessageFlow must not be completed a second time.
-                let is_not_active = matches!(
-                    MWFWrk::message_flow_end(Ok(())),
-                    Err(MWFError::MessageFlow_NotActive)
-                );
+                let is_not_active = matches!(MWFWrk::message_flow_end(Ok(())), Err(MWFError::MessageFlow_NotActive));
 
-                self.result_sender
-                    .as_ref()
-                    .ok_or_else(|| anyhow::anyhow!("Result sender is unavailable"))?
-                    .send(is_not_active)
-                    .map_err(|error| anyhow::anyhow!("Failed to report MessageFlow result: {error}"))?;
+                self.result_sender.as_ref().ok_or_else(|| anyhow::anyhow!("Result sender is unavailable"))?.send(is_not_active).map_err(|error| anyhow::anyhow!("Failed to report MessageFlow result: {error}"))?;
             }
 
             _ => {
@@ -346,21 +333,10 @@ async fn test_queued_message_cannot_end_completed_message_flow() {
     let message_id = MessageID::new("ROOT");
 
     // Wait for the root MessageFlow to complete.
-    let flow_result = MWFWrk::send_message_and_wait(
-        &sender_id,
-        &worker_id,
-        &message_id,
-        MessageWaitMode::WaitThisMessageFlow,
-        &(),
-        Some(2_000),
-    )
-    .await;
+    let flow_result = MWFWrk::send_message_and_wait(&sender_id, &worker_id, &message_id, MessageWaitMode::WaitThisMessageFlow, &(), Some(2_000)).await;
 
     // Wait for the queued child message to report its result.
-    let child_result = tokio::time::timeout(std::time::Duration::from_secs(2), result_receiver.recv())
-        .await
-        .expect("Timed out waiting for the child message")
-        .expect("Child message result channel was closed");
+    let child_result = tokio::time::timeout(std::time::Duration::from_secs(2), result_receiver.recv()).await.expect("Timed out waiting for the child message").expect("Child message result channel was closed");
 
     MWFWrk::close_worker(&worker_id, &()).await.unwrap();
     MWFWrk::wait_worker_list_close(&vec![worker_id], Some(1_000)).await.unwrap();

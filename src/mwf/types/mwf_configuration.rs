@@ -2,7 +2,11 @@ use super::TimestampFormat;
 use super::TimestampFormat::LocalTime;
 use std::path::PathBuf;
 
-/// MWF startup configuration.
+/// Configuration options for the MWF framework.
+///
+/// Normal and priority channel capacities are configured independently for each worker.
+/// These values define the maximum number of commands that can be queued in each worker's
+/// respective channel. They are not global limits across the framework.
 #[derive(Debug, Clone)]
 pub struct MWFConfiguration {
     /// Capacity of normal worker event queues (must be >= 1).

@@ -88,4 +88,3 @@ async fn test_worker_wait_cycle() {
     let second_error = second_result.unwrap_err();
     assert!(is_wait_would_deadlock(&second_error), "Expected Worker_WaitWouldDeadlock on the second attempt, got: {second_error:?}");
 }
-

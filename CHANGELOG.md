@@ -39,7 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - Each message is still processed individually by the worker task. A callback failure does not prevent subsequent messages in an admitted batch from being processed.
 
 - **WorkerStatus**
-  - Clarified the meaning of `normal_channel_size` and `priority_channel_size`: both include queued commands and outstanding channel capacity reservations.
+  - Clarified that `normal_channel_size` and `priority_channel_size` include queued commands and outstanding channel capacity reservations.
+  - Clarified that `normal_channel_capacity` and `priority_channel_capacity` represent the maximum number of commands that can be queued in each channel.
 
 #### Breaking API changes
 
@@ -63,10 +64,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Added integration tests for normal and priority batch message sending.
 - Added tests for heterogeneous message data, including shared `Arc<T>` payloads.
 - Added tests for concurrent individual and batch message submissions.
-- Added tests for FIFO/LIFO ordering and interleaved batches.
+- Added tests for FIFO/LIFO ordering and interleaved batches and individual messages.
 - Added tests for atomic batch admission, insufficient channel capacity and worker shutdown during pending admission.
+- Added tests for batch-send cancellation, verifying that reserved channel capacity is released.
 - Added tests for invalid message IDs, mismatched collection sizes and empty batches.
 - Added tests verifying that callback failures do not cancel subsequent batch messages.
+- Added an integration test verifying that a queued message cannot complete an already completed MessageFlow.
 - Added configuration validation tests covering invalid channel capacities, buffer capacities and log file size limits.
 
 ## [0.14.0] - 2026-11-17
