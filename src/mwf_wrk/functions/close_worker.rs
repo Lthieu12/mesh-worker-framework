@@ -1,5 +1,5 @@
 use super::super::MWFWrk;
-use crate::channel::WorkerCommand;
+use crate::channel::{WorkerCommand, WorkerCommandEnvelope};
 use crate::mwf::MWF;
 use crate::mwf::MWF_WRK_DATA;
 use crate::mwf::MWFError;
@@ -46,7 +46,7 @@ impl MWFWrk {
         };
 
         // Send the Close command to WorkerTask.
-        normal_sender_channel.send(WorkerCommand::Close { close_data: MessageData::new(close_data) }).await.map_err(|_| MWFError::Worker_ChannelClosed)?;
+        normal_sender_channel.send(WorkerCommandEnvelope::single(WorkerCommand::Close { close_data: MessageData::new(close_data) })).await.map_err(|_| MWFError::Worker_ChannelClosed)?;
 
         Ok(())
     }

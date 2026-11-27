@@ -25,20 +25,20 @@
 //! the worker instance is owned by Tokio after spawn_worker().
 
 use futures::FutureExt;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::panic::AssertUnwindSafe;
 use std::time::Instant;
 use tokio::task::JoinHandle;
 
 use crate::MWFErr;
 use crate::MWFLog;
-use crate::channel::{WorkerCommand, WorkerNormalReceiverChannel, WorkerPriorityReceiverChannel};
+use crate::channel::{WorkerCommand, WorkerCommandEnvelope, WorkerNormalReceiverChannel, WorkerPriorityReceiverChannel};
 use crate::mwf::MWFPanic;
 use crate::mwf::{MWF_WRK_CLOSE_NOTIFY, MWF_WRK_DATA, MWF_WRK_INIT_NOTIFY};
 use crate::mwf_log::{LogAction, LogStatus};
 use crate::mwf_wrk::traits::Worker;
 use crate::mwf_wrk::types::{EntityID, WorkerError, WorkerID, WorkerState};
-use crate::mwf_wrk::types::{MessageInheritanceContext, WorkerMessage};
+use crate::mwf_wrk::types::{MessageInheritanceContext, MessageInstanceID, WorkerMessage};
 use crate::wait_registry::{cleanup_worker_task_message_flows, is_message_flow_active_for_worker};
 
 tokio::task_local! {
@@ -121,25 +121,45 @@ pub(crate) struct PendingCommands {
 
 impl PendingCommands {
     /// Create an empty pending command queue.
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self { commands: VecDeque::new() }
     }
 
     /// Insert a priority command.
     ///
     /// Priority commands are stored using a LIFO policy.
-    pub fn push_priority(&mut self, command: WorkerCommand) {
+    pub(crate) fn push_priority(&mut self, command: WorkerCommand) {
         self.commands.push_back(command);
     }
 
     /// Insert a normal command.
     ///
     /// Normal commands are stored using a FIFO policy.
-    pub fn push_normal(&mut self, command: WorkerCommand) {
+    pub(crate) fn push_normal(&mut self, command: WorkerCommand) {
         if command.is_unique_message() {
             self.push_unique(command);
         } else {
             self.commands.push_front(command);
+        }
+    }
+
+    /// Insert a batch of normal commands.
+    ///
+    /// Commands retain their original order and follow the normal FIFO policy.
+    pub(crate) fn push_normal_batch(&mut self, commands: Vec<WorkerCommand>) {
+        for command in commands {
+            self.push_normal(command);
+        }
+    }
+
+    /// Insert a batch of priority commands.
+    ///
+    /// Commands retain their original order and follow the priority LIFO policy.
+    /// The batch is inserted ahead of previously pending priority commands.
+    pub(crate) fn push_priority_batch(&mut self, commands: Vec<WorkerCommand>) {
+        // Reverse insertion is required because pop_next() removes from the back.
+        for command in commands.into_iter().rev() {
+            self.push_priority(command);
         }
     }
 
@@ -151,7 +171,7 @@ impl PendingCommands {
     ///
     /// Otherwise, the message is inserted using the normal FIFO
     /// policy.
-    fn push_unique(&mut self, command: WorkerCommand) {
+    pub(crate) fn push_unique(&mut self, command: WorkerCommand) {
         // Search for an already queued unique message with the
         // same MessageID.
         for queued_command in &mut self.commands {
@@ -168,14 +188,207 @@ impl PendingCommands {
     }
 
     /// Return the next command to execute.
-    pub fn pop_next(&mut self) -> Option<WorkerCommand> {
+    pub(crate) fn pop_next(&mut self) -> Option<WorkerCommand> {
         self.commands.pop_back()
     }
 
     /// Return whether the queue is empty.
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.commands.is_empty()
     }
+}
+
+/// An item waiting to be transferred to PendingCommands.
+#[derive(Debug)]
+enum BatchCollectorItem {
+    Single(WorkerCommand),
+    Batch(MessageInstanceID),
+}
+
+/// Stores commands belonging to an incomplete batch.
+#[derive(Debug)]
+struct PendingCommandBatch {
+    batch_count: usize,
+    received_count: usize,
+    commands: Vec<Option<WorkerCommand>>,
+}
+
+impl PendingCommandBatch {
+    /// Create an empty batch with the expected number of commands.
+    fn new(batch_count: usize) -> Self {
+        Self { batch_count, received_count: 0, commands: std::iter::repeat_with(|| None).take(batch_count).collect() }
+    }
+
+    /// Return whether all commands have been received.
+    fn is_complete(&self) -> bool {
+        self.received_count == self.batch_count
+    }
+}
+
+/// Ready commands waiting to be transferred to PendingCommands.
+enum ReadyWorkerCommands {
+    Single(WorkerCommand),
+    Batch(Vec<WorkerCommand>),
+}
+
+/// Collects worker commands and releases complete batches in reception order.
+struct BatchCollector {
+    /// Ordered sequence of individual commands and batch placeholders.
+    items: VecDeque<BatchCollectorItem>,
+
+    /// Incomplete batches indexed by their unique batch ID.
+    batches: HashMap<MessageInstanceID, PendingCommandBatch>,
+}
+
+impl BatchCollector {
+    /// Create an empty batch collector.
+    fn new() -> Self {
+        Self { items: VecDeque::new(), batches: HashMap::new() }
+    }
+
+    /// Store an incoming command.
+    ///
+    /// Individual commands are stored directly.
+    /// Batch commands are stored in their corresponding batch slot.
+    fn push(&mut self, envelope: WorkerCommandEnvelope) -> Result<(), BatchCollectorError> {
+        let WorkerCommandEnvelope { command, batch_info } = envelope;
+
+        // Individual commands do not require batch collection.
+        let Some(batch_info) = batch_info else {
+            self.items.push_back(BatchCollectorItem::Single(command));
+            return Ok(());
+        };
+
+        // Validate batch metadata before allocating storage.
+        if !batch_info.is_valid() {
+            return Err(BatchCollectorError::InvalidMetadata);
+        }
+
+        let batch_id = batch_info.batch_id;
+
+        // Create the batch placeholder on its first received command.
+        if !self.batches.contains_key(&batch_id) {
+            self.items.push_back(BatchCollectorItem::Batch(batch_id));
+            self.batches.insert(batch_id, PendingCommandBatch::new(batch_info.batch_count));
+        }
+
+        // Insert the command at its original batch index.
+        {
+            let batch = self.batches.get_mut(&batch_id).expect(MWFPanic::Worker_CommandBatchInconsistency.message());
+
+            if batch.batch_count != batch_info.batch_count {
+                Err(BatchCollectorError::InconsistentBatchCount)
+            } else if batch.commands[batch_info.batch_index].is_some() {
+                Err(BatchCollectorError::DuplicateBatchIndex)
+            } else {
+                batch.commands[batch_info.batch_index] = Some(command);
+                batch.received_count += 1;
+                Ok(())
+            }
+        }
+    }
+
+    /// Retrieve the next complete item in reception order.
+    ///
+    /// Returns None when the next item is an incomplete batch.
+    fn pop_ready(&mut self) -> Option<ReadyWorkerCommands> {
+        // No item is currently available.
+        let front_item = self.items.front()?;
+
+        // Individual commands can be transferred immediately.
+        if matches!(front_item, BatchCollectorItem::Single(_)) {
+            let command = self
+                .items
+                .pop_front()
+                .and_then(|item| match item {
+                    BatchCollectorItem::Single(command) => Some(command),
+                    BatchCollectorItem::Batch(_) => None,
+                })
+                .expect(MWFPanic::Worker_CommandBatchInconsistency.message());
+
+            return Some(ReadyWorkerCommands::Single(command));
+        }
+
+        // Retrieve the ID of the next batch.
+        let batch_id = self
+            .items
+            .front()
+            .and_then(|item| match item {
+                BatchCollectorItem::Batch(batch_id) => Some(*batch_id),
+                BatchCollectorItem::Single(_) => None,
+            })
+            .expect(MWFPanic::Worker_CommandBatchInconsistency.message());
+
+        // An incomplete batch blocks subsequent items on this channel.
+        let batch_is_complete = self.batches.get(&batch_id).expect(MWFPanic::Worker_CommandBatchInconsistency.message()).is_complete();
+
+        if !batch_is_complete {
+            return None;
+        }
+
+        // Remove the completed batch placeholder.
+        self.items.pop_front().filter(|item| matches!(item, BatchCollectorItem::Batch(removed_id) if *removed_id == batch_id)).expect(MWFPanic::Worker_CommandBatchInconsistency.message());
+
+        // Remove the completed batch data.
+        let batch = self.batches.remove(&batch_id).expect(MWFPanic::Worker_CommandBatchInconsistency.message());
+
+        // Reconstruct the original command order using batch_index.
+        let commands = batch.commands.into_iter().map(|command| command.expect(MWFPanic::Worker_CommandBatchInconsistency.message())).collect();
+
+        Some(ReadyWorkerCommands::Batch(commands))
+    }
+
+    /// Transfer all currently complete items to PendingCommands.
+    fn push_ready_commands(&mut self, pending_commands: &mut PendingCommands, priority: bool) {
+        while let Some(ready_commands) = self.pop_ready() {
+            match ready_commands {
+                ReadyWorkerCommands::Single(command) => {
+                    if priority {
+                        pending_commands.push_priority(command);
+                    } else {
+                        pending_commands.push_normal(command);
+                    }
+                }
+
+                ReadyWorkerCommands::Batch(commands) => {
+                    if priority {
+                        pending_commands.push_priority_batch(commands);
+                    } else {
+                        pending_commands.push_normal_batch(commands);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Return whether the next item is an incomplete batch.
+    ///
+    /// This is used to prevent execution of older pending priority commands
+    /// before the new priority batch has been fully received.
+    fn has_incomplete_batch_at_front(&self) -> bool {
+        let Some(BatchCollectorItem::Batch(batch_id)) = self.items.front() else {
+            return false;
+        };
+
+        self.batches.get(batch_id).is_some_and(|batch| !batch.is_complete())
+    }
+}
+
+/// Errors indicating invalid internal batch metadata.
+#[derive(Debug)]
+enum BatchCollectorError {
+    InvalidMetadata,
+    InconsistentBatchCount,
+    DuplicateBatchIndex,
+}
+
+/// Collect an incoming envelope and transfer complete commands to PendingCommands.
+fn receive_worker_command_envelope(envelope: WorkerCommandEnvelope, batch_collector: &mut BatchCollector, pending_commands: &mut PendingCommands, priority: bool) {
+    // Invalid batch metadata indicates an internal MWF communication error.
+    batch_collector.push(envelope).expect(MWFPanic::Worker_CommandBatchInconsistency.message());
+
+    // Only complete batches and commands preceding them can be transferred.
+    batch_collector.push_ready_commands(pending_commands, priority);
 }
 
 /// Spawn the Tokio task associated with a worker instance.
@@ -339,43 +552,56 @@ async fn worker_task(worker: Box<dyn Worker + Send>, normal_receiver_channel: Wo
     // command type (FIFO, LIFO, ...).
     let mut pending_commands = PendingCommands::new();
 
+    // Collect incomplete normal and priority command batches independently.
+    let mut normal_batch_collector = BatchCollector::new();
+    let mut priority_batch_collector = BatchCollector::new();
+
     loop {
-        // Wait until at least one command is available when the internal queue is empty.
-        if pending_commands.is_empty() {
-            tokio::select! {
-                command = priority_receiver_channel.recv() => {
-                    pending_commands.push_priority(
-                        command.expect(MWFPanic::Worker_PriorityChannelClosed.message())
-                    );
-                }
-
-                command = normal_receiver_channel.recv() => {
-                    pending_commands.push_normal(
-                        command.expect(MWFPanic::Worker_NormalChannelClosed.message())
-                    );
-                }
-            }
-
-            // Collect all currently available normal commands.
-            // Normal commands are inserted in FIFO order.
-            while let Ok(command) = normal_receiver_channel.try_recv() {
-                pending_commands.push_normal(command);
-            }
-        }
-
-        // Always check the priority channel before selecting the next command.
-        // This allows newly received priority commands to bypass normal commands
-        // already waiting in the internal queue.
+        // Wait when no command is ready or when a priority batch is incomplete.
         //
-        // Priority commands are inserted using a LIFO policy.
-        while let Ok(command) = priority_receiver_channel.try_recv() {
-            pending_commands.push_priority(command);
+        // A priority batch must be fully collected before any pending command
+        // can execute. Otherwise, an older priority command could overtake it.
+        if pending_commands.is_empty() || priority_batch_collector.has_incomplete_batch_at_front() {
+            tokio::select! {
+                envelope = priority_receiver_channel.recv() => {
+                    receive_worker_command_envelope(
+                        envelope.expect(MWFPanic::Worker_PriorityChannelClosed.message()),
+                        &mut priority_batch_collector,
+                        &mut pending_commands,
+                        true,
+                    );
+                }
+
+                envelope = normal_receiver_channel.recv() => {
+                    receive_worker_command_envelope(
+                        envelope.expect(MWFPanic::Worker_NormalChannelClosed.message()),
+                        &mut normal_batch_collector,
+                        &mut pending_commands,
+                        false,
+                    );
+                }
+            }
         }
 
-        // Select the next command according to the queue priority policy:
-        // 1. Priority commands (LIFO).
-        // 2. Normal commands (FIFO).
-        let command = pending_commands.pop_next().expect(MWFPanic::Worker_PendingCommandsEmpty.message());
+        // Collect all currently available priority envelopes.
+        while let Ok(envelope) = priority_receiver_channel.try_recv() {
+            receive_worker_command_envelope(envelope, &mut priority_batch_collector, &mut pending_commands, true);
+        }
+
+        // Collect all currently available normal envelopes.
+        while let Ok(envelope) = normal_receiver_channel.try_recv() {
+            receive_worker_command_envelope(envelope, &mut normal_batch_collector, &mut pending_commands, false);
+        }
+
+        // Do not execute anything while a priority batch is incomplete.
+        if priority_batch_collector.has_incomplete_batch_at_front() {
+            continue;
+        }
+
+        // An incomplete normal batch may leave the command queue empty.
+        let Some(command) = pending_commands.pop_next() else {
+            continue;
+        };
 
         match command {
             // Execute worker initialization.
@@ -494,5 +720,106 @@ async fn worker_task(worker: Box<dyn Worker + Send>, normal_receiver_channel: Wo
                 break;
             }
         }
+    }
+}
+
+/// Unit tests for BatchCollector and batch scheduling.
+///
+/// These tests verify that:
+/// - Interleaved batches are collected independently using their batch IDs.
+/// - Commands are reconstructed using their original batch indices.
+/// - Normal batches retain FIFO ordering.
+/// - Priority batches retain their internal order while following the LIFO policy between batches.
+#[cfg(test)]
+mod batch_collector_tests {
+    use super::BatchCollector;
+    use super::PendingCommands;
+
+    use crate::channel::{WorkerCommand, WorkerCommandBatchInfo, WorkerCommandEnvelope};
+    use crate::mwf_wrk::types::{EntityID, MessageID, MessageInheritanceContext, MessageInstanceID, WorkerID, WorkerMessage};
+
+    /// Create a test message envelope belonging to a batch.
+    fn create_test_batch_envelope(batch_id: MessageInstanceID, batch_index: usize, batch_count: usize, message_id: &str, message_instance_id: MessageInstanceID, priority: bool) -> WorkerCommandEnvelope {
+        let sender_id = EntityID::new_external("TEST");
+        let receiver_id = WorkerID::new("TEST_WORKER");
+        let message_id = MessageID::new(message_id);
+
+        let message = WorkerMessage::new(&sender_id, &receiver_id, &message_id, message_instance_id, &());
+
+        let command = WorkerCommand::Message { message, inheritance_context: MessageInheritanceContext::default(), priority, unique: false };
+
+        let batch_info = WorkerCommandBatchInfo::new(batch_id, batch_index, batch_count);
+
+        WorkerCommandEnvelope::batch(command, batch_info)
+    }
+
+    /// Collect interleaved batches and return their execution order.
+    ///
+    /// Batch A arrives before batch B, but their individual commands are interleaved.
+    /// The second command of batch A is deliberately received before its first command.
+    fn collect_interleaved_batches(priority: bool) -> Vec<String> {
+        let mut batch_collector = BatchCollector::new();
+        let mut pending_commands = PendingCommands::new();
+
+        // Batch identifiers.
+        let batch_a_id = 100;
+        let batch_b_id = 200;
+
+        // Commands arrive interleaved and out of their original batch order.
+        let incoming_messages = [(batch_a_id, 1, "A1", 101), (batch_b_id, 0, "B0", 200), (batch_a_id, 0, "A0", 100), (batch_b_id, 1, "B1", 201)];
+
+        for (received_index, (batch_id, batch_index, message_id, message_instance_id)) in incoming_messages.into_iter().enumerate() {
+            let envelope = create_test_batch_envelope(batch_id, batch_index, 2, message_id, message_instance_id, priority);
+
+            batch_collector.push(envelope).expect("Valid test batch metadata must be accepted");
+
+            batch_collector.push_ready_commands(&mut pending_commands, priority);
+
+            match received_index {
+                // Both batches are incomplete.
+                0 | 1 => {
+                    assert!(pending_commands.is_empty());
+                    assert!(batch_collector.has_incomplete_batch_at_front());
+                }
+
+                // Batch A is complete, but batch B still blocks subsequent items.
+                2 => {
+                    assert!(!pending_commands.is_empty());
+                    assert!(batch_collector.has_incomplete_batch_at_front());
+                }
+
+                // Both batches are complete.
+                3 => {
+                    assert!(!batch_collector.has_incomplete_batch_at_front());
+                }
+
+                _ => unreachable!(),
+            }
+        }
+
+        // All batch data must have been transferred out of the collector.
+        assert!(batch_collector.items.is_empty());
+        assert!(batch_collector.batches.is_empty());
+
+        // Retrieve the commands in their final execution order.
+        let mut received_message_ids = Vec::new();
+
+        while let Some(command) = pending_commands.pop_next() {
+            let message_id = command.message_id().expect("Test command must contain a message ID");
+
+            received_message_ids.push(message_id.as_str().to_owned());
+        }
+
+        received_message_ids
+    }
+
+    #[test]
+    fn interleaved_batches_preserve_fifo_and_priority_ordering() {
+        // Normal batches follow FIFO ordering between batches.
+        assert_eq!(collect_interleaved_batches(false), vec!["A0", "A1", "B0", "B1"],);
+
+        // Priority batches follow LIFO ordering between batches,
+        // while preserving the original order within each batch.
+        assert_eq!(collect_interleaved_batches(true), vec!["B0", "B1", "A0", "A1"],);
     }
 }

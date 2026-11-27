@@ -25,6 +25,11 @@ impl WorkerMessage {
     where
         TMessageData: Clone + Send + Sync + 'static,
     {
-        Self { sender_id: sender_id.clone(), receiver_id: receiver_id.clone(), message_id: message_id.clone(), message_instance_id, message_data: MessageData::new(message_data) }
+        Self::from_message_data(sender_id, receiver_id, message_id, message_instance_id, MessageData::new(message_data))
+    }
+
+    /// Create a worker message from an existing MessageData.
+    pub(crate) fn from_message_data(sender_id: &EntityID, receiver_id: &WorkerID, message_id: &MessageID, message_instance_id: MessageInstanceID, message_data: MessageData) -> Self {
+        Self { sender_id: sender_id.clone(), receiver_id: receiver_id.clone(), message_id: message_id.clone(), message_instance_id, message_data }
     }
 }

@@ -261,7 +261,7 @@ impl Registry {
     /// Take ownership of the JoinHandle associated with a worker.
     pub(crate) fn take_join_handle(&mut self, worker_id: &WorkerID) -> Result<JoinHandle<()>, MWFError> {
         let registry_entry = self.get_registry_entry_mut(worker_id)?;
-        let join_handle = registry_entry.join_handle.take().expect(MWFPanic::worker_JoinHandleMissing.message());
+        let join_handle = registry_entry.join_handle.take().expect(MWFPanic::Worker_JoinHandleMissing.message());
         Ok(join_handle)
     }
 }

@@ -13,19 +13,18 @@
 //! This guarantees that commands are processed by a worker in the
 //! same order they are accepted by MWF.
 
-use tokio::sync::mpsc::Receiver;
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Receiver, Sender};
 use tokio::sync::oneshot;
 
 use crate::mwf::MWF_WRK_DATA;
 use crate::mwf::{MWFError, MWFPanic};
 use crate::mwf_wrk::types::WorkerError;
 use crate::mwf_wrk::types::{EntityID, MessageInheritanceContext, WorkerID, WorkerState};
-use crate::mwf_wrk::types::{MessageData, MessageID, WorkerMessage};
+use crate::mwf_wrk::types::{MessageData, MessageID, MessageInstanceID, WorkerMessage};
 use crate::worker_registry::Registry;
 
-pub(crate) type WorkerSenderChannel = Sender<WorkerCommand>;
-pub(crate) type WorkerReceiverChannel = Receiver<WorkerCommand>;
+pub(crate) type WorkerSenderChannel = Sender<WorkerCommandEnvelope>;
+pub(crate) type WorkerReceiverChannel = Receiver<WorkerCommandEnvelope>;
 
 pub(crate) type WorkerNormalSenderChannel = WorkerSenderChannel;
 pub(crate) type WorkerNormalReceiverChannel = WorkerReceiverChannel;
@@ -68,6 +67,55 @@ impl WorkerCommand {
     }
 }
 
+/// Transport envelope containing a worker command and optional batch metadata.
+#[derive(Debug)]
+pub(crate) struct WorkerCommandEnvelope {
+    pub(crate) command: WorkerCommand,
+    pub(crate) batch_info: Option<WorkerCommandBatchInfo>,
+}
+
+impl WorkerCommandEnvelope {
+    /// Create an envelope for an individual command.
+    pub(crate) fn single(command: WorkerCommand) -> Self {
+        Self { command, batch_info: None }
+    }
+
+    /// Create an envelope for a command belonging to a batch.
+    pub(crate) fn batch(command: WorkerCommand, batch_info: WorkerCommandBatchInfo) -> Self {
+        debug_assert!(batch_info.is_valid());
+
+        Self { command, batch_info: Some(batch_info) }
+    }
+}
+
+/// Identifies a worker command within a batch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WorkerCommandBatchInfo {
+    /// Unique identifier shared by all commands in the batch.
+    pub(crate) batch_id: MessageInstanceID,
+
+    /// Zero-based position of this command in the batch.
+    pub(crate) batch_index: usize,
+
+    /// Total number of commands expected in the batch.
+    pub(crate) batch_count: usize,
+}
+
+impl WorkerCommandBatchInfo {
+    /// Create batch metadata for one command.
+    pub(crate) fn new(batch_id: MessageInstanceID, batch_index: usize, batch_count: usize) -> Self {
+        debug_assert!(batch_count > 0);
+        debug_assert!(batch_index < batch_count);
+
+        Self { batch_id, batch_index, batch_count }
+    }
+
+    /// Return whether the batch metadata contains valid indices.
+    pub(crate) fn is_valid(&self) -> bool {
+        self.batch_count > 0 && self.batch_index < self.batch_count
+    }
+}
+
 /// Validate that both the sender and receiver workers are initialized.
 fn validate_sender_and_receiver(worker_registry: &Registry, sender_id: &EntityID, receiver_id: &WorkerID) -> Result<(), MWFError> {
     // External senders are not managed by MWF.
@@ -106,6 +154,22 @@ pub(crate) fn get_sender_channel(sender_id: &EntityID, receiver_id: &WorkerID, c
     }
 }
 
+/// Retrieve the sender channel after validating the maximum batch capacity.
+pub(crate) fn get_sender_channel_for_batch(sender_id: &EntityID, receiver_id: &WorkerID, channel: WorkerChannel, message_count: usize) -> Result<WorkerSenderChannel, MWFError> {
+    // Validate the workers and retrieve their sender channel.
+    let sender_channel = get_sender_channel(sender_id, receiver_id, channel)?;
+
+    // Retrieve the maximum channel capacity.
+    let channel_capacity = sender_channel.max_capacity();
+
+    // Reject batches that exceed the maximum channel capacity.
+    if message_count > channel_capacity {
+        return Err(MWFError::Messages_ExceedsChannelCapacity { message_count, channel_capacity });
+    }
+
+    Ok(sender_channel)
+}
+
 /// Send a worker command while synchronizing message admission with worker shutdown.
 ///
 /// The channel capacity is reserved before acquiring MWF_WRK_DATA.
@@ -124,7 +188,41 @@ pub(crate) async fn send_worker_command(sender_id: &EntityID, receiver_id: &Work
     validate_sender_and_receiver(&mwf_data.worker_registry, sender_id, receiver_id)?;
 
     // Insert the command before releasing the registry lock.
-    permit.send(command);
+    permit.send(WorkerCommandEnvelope::single(command));
+
+    Ok(())
+}
+
+/// Send multiple worker commands as one atomic admission operation.
+///
+/// All commands are inserted into the channel after reserving sufficient
+/// capacity and validating worker states.
+pub(crate) async fn send_worker_commands(sender_id: &EntityID, receiver_id: &WorkerID, sender_channel: WorkerSenderChannel, batch_id: MessageInstanceID, commands: Vec<WorkerCommand>) -> Result<(), MWFError> {
+    // An empty batch does not modify the worker queue.
+    if commands.is_empty() {
+        return Ok(());
+    }
+
+    let message_count = commands.len();
+
+    // Reserve capacity for all messages without holding the registry lock.
+    let permits = sender_channel.reserve_many(message_count).await.map_err(|_| MWFError::Worker_ChannelClosed)?;
+
+    // Revalidate worker states while synchronizing with close_worker().
+    let mwf_data_guard = MWF_WRK_DATA.read().expect(MWFPanic::MWFWrkData_ReadLockPoisoned.message());
+    let mwf_data = mwf_data_guard.as_ref().ok_or(MWFError::Framework_NotInitialized)?;
+
+    validate_sender_and_receiver(&mwf_data.worker_registry, sender_id, receiver_id)?;
+
+    // Insert every command with its batch metadata before releasing the registry lock.
+    // No await occurs during insertion.
+    let batch_count = message_count;
+
+    for (batch_index, (permit, command)) in permits.zip(commands).enumerate() {
+        let batch_info = WorkerCommandBatchInfo::new(batch_id, batch_index, batch_count);
+
+        permit.send(WorkerCommandEnvelope::batch(command, batch_info));
+    }
 
     Ok(())
 }

@@ -18,6 +18,7 @@ use crate::mwf_wrk::types::{EntityID, WorkerID, WorkerTypeID};
 ///   - Worker_ChannelClosed
 #[derive(Debug)]
 #[allow(non_camel_case_types)]
+#[non_exhaustive]
 pub enum MWFError {
     /// The operation timed out.
     Operation_Timeout,
@@ -135,6 +136,18 @@ pub enum MWFError {
     Message_DataTypeMismatch {
         expected_type: &'static str,
         actual_type: &'static str,
+    },
+
+    /// The message batch exceeds the capacity of the worker channel.
+    Messages_ExceedsChannelCapacity {
+        message_count: usize,
+        channel_capacity: usize,
+    },
+
+    /// The number of message IDs does not match the number of message data entries.
+    Messages_DataCountMismatch {
+        message_id_count: usize,
+        message_data_count: usize,
     },
 
     /// The message wait registry contains an inconsistent state.
@@ -304,6 +317,14 @@ impl fmt::Display for MWFError {
                 write!(f, "MessageData type mismatch (expected: '{expected_type}', actual: '{actual_type}').")
             }
 
+            MWFError::Messages_ExceedsChannelCapacity { message_count, channel_capacity } => {
+                write!(f, "The message batch contains {message_count} messages, exceeding the worker channel capacity of {channel_capacity}.")
+            }
+
+            MWFError::Messages_DataCountMismatch { message_id_count, message_data_count } => {
+                write!(f, "The number of message IDs ({message_id_count}) must match the number of message data entries ({message_data_count}).")
+            }
+
             MWFError::MessageWait_RegistryInconsistent => {
                 write!(f, "Internal MWF error: a wait cycle was detected, but a worker wait was missing from the registry.")
             }
@@ -360,7 +381,8 @@ impl Error for MWFError {}
 pub(crate) enum MWFPanic {
     Worker_PriorityChannelClosed,
     Worker_NormalChannelClosed,
-    Worker_PendingCommandsEmpty,
+    Worker_JoinHandleMissing,
+    Worker_CommandBatchInconsistency,
 
     MWFData_ReadLockPoisoned,
     MWFData_WriteLockPoisoned,
@@ -370,8 +392,6 @@ pub(crate) enum MWFPanic {
     MWFWrkData_Missing,
 
     Registry_WorkerMissing,
-
-    worker_JoinHandleMissing,
 
     MWFErrData_ReadLockPoisoned,
     MWFErrData_WriteLockPoisoned,
@@ -394,7 +414,9 @@ impl MWFPanic {
 
             MWFPanic::Worker_NormalChannelClosed => "Internal MWF error: worker normal command channel unexpectedly closed.",
 
-            MWFPanic::Worker_PendingCommandsEmpty => "Internal MWF error: worker pending commands cannot be empty.",
+            MWFPanic::Worker_JoinHandleMissing => "Internal MWF error: JoinHandle unexpectedly missing.",
+
+            MWFPanic::Worker_CommandBatchInconsistency => "Internal MWF error: worker command batch metadata is inconsistent.",
 
             MWFPanic::MWFData_ReadLockPoisoned => "Internal MWF error: MWF_DATA read lock poisoned.",
 
@@ -407,8 +429,6 @@ impl MWFPanic {
             MWFPanic::MWFWrkData_Missing => "Internal MWF error: MWFWrk_DATA is unexpectedly missing",
 
             MWFPanic::Registry_WorkerMissing => "Internal MWF error: worker unexpectedly missing in registry.",
-
-            MWFPanic::worker_JoinHandleMissing => "Internal MWF error: JoinHandle unexpectedly missing.",
 
             MWFPanic::MWFErrData_ReadLockPoisoned => "Internal MWF error: MWFErr_DATA read lock poisoned.",
 

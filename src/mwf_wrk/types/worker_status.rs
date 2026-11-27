@@ -5,11 +5,11 @@ use crate::mwf_wrk::types::WorkerState;
 pub struct WorkerStatus {
     /// Current lifecycle state of the worker.
     pub worker_state: WorkerState,
-    /// Number of normal messages currently waiting in the worker queue.
+    /// Number of occupied normal channel slots, including queued commands and outstanding capacity reservations.
     pub normal_channel_size: usize,
     /// Maximum number of normal messages that can be queued by the worker.
     pub normal_channel_capacity: usize,
-    /// Number of priority messages currently waiting in the worker queue.
+    /// Number of occupied priority channel slots, including queued commands and outstanding capacity reservations.
     pub priority_channel_size: usize,
     /// Maximum number of priority messages that can be queued by the worker.
     pub priority_channel_capacity: usize,

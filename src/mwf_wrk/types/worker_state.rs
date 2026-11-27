@@ -1,5 +1,6 @@
 /// Current state of a worker within the framework.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WorkerState {
     /// worker has been created but not initialized.
     Created,
@@ -21,7 +22,7 @@ pub enum WorkerState {
 
 impl WorkerState {
     /// Returns a human-readable representation of the worker state.
-    fn as_str(&self) -> &'static str {
+    pub(crate) fn as_str(&self) -> &'static str {
         match self {
             WorkerState::Created => "Created",
             WorkerState::Initializing => "Initializing",
@@ -34,8 +35,3 @@ impl WorkerState {
         }
     }
 }
-
-#[path = "worker_info.rs"]
-mod worker_info;
-
-pub use worker_info::{WorkerInfo, WorkerList, WorkerOutputFormat};

@@ -29,6 +29,7 @@ use crate::mwf_wrk::types::{MessageData, MessageID, MessageWaitMode, WorkerMessa
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[allow(non_camel_case_types)]
+#[non_exhaustive]
 pub enum SimulationBehavior {
     DoNothing,
 

@@ -195,7 +195,8 @@ MessageData can contain any Rust type implementing `Clone + Send + Sync + 'stati
 
 MWF never interprets the contained value and simply transports it between workers or lifecycle callbacks.
 
-**`MessageData` stores a clone of the value provided by the application.** The original value remains owned by the caller while MWF owns an independent copy used during message transport.
+**`MessageData` stores a clone of the value provided by the application.**
+The cloning behavior depends on the contained type. For example, cloning an `Arc<T>` shares the underlying data without performing a deep copy.
 
 Large shared objects should typically be transported using `Arc<T>` to avoid unnecessary copies.
 
@@ -343,6 +344,8 @@ specialized use cases:
 
 * `send_priority_message_and_wait()`
 * `send_unique_message()`
+* `send_messages()`
+* `send_priority_messages()`
 
 See the `MWFWrk` API documentation for the complete semantics
 and usage of these messaging functions.
@@ -668,7 +671,13 @@ The project documentation includes:
 
 ---
 
-## 15. License
+## 15. Release Notes
+
+See [CHANGELOG.md](https://github.com/Lthieu12/mesh-worker-framework/blob/main/CHANGELOG.md) for the release history.
+
+---
+
+## 16. License
 
 This project is licensed under the MIT License.
 

@@ -7,7 +7,7 @@ pub(crate) mod functions;
 pub(crate) mod traits;
 pub mod types;
 
-pub(crate) use types::WorkerData;
+pub(crate) use types::{WorkerData, terminal_worker_column};
 
 pub use traits::Worker;
 pub use types::MWFWrk;

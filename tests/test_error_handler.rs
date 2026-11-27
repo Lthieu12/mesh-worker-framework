@@ -42,9 +42,11 @@ async fn test_mwf_err_worker_failures() {
     MWFWrk::init_worker(&worker_a_id, &configuration).await.unwrap();
     MWFWrk::wait_worker_init(&worker_a_id, Some(1000)).await.unwrap();
 
-    // Generate multiple message failures.
+    // Generate multiple message failures and wait for each callback completion.
     for _ in 0..3 {
-        MWFWrk::send_message(&EntityID::new_external("Test"), &worker_a_id, &"TEST", &()).await.unwrap();
+        let result = MWFWrk::send_message_and_wait(&EntityID::new_external("Test"), &worker_a_id, &"TEST", MessageWaitMode::WaitThisMessage, &(), Some(1000)).await;
+
+        assert!(matches!(result, Err(MWFError::Worker_MessageError(_))));
     }
 
     // Simulation worker with error on init
@@ -71,6 +73,13 @@ async fn test_mwf_err_worker_failures() {
     let error_list = MWFErr::wait_error(None).await.unwrap().expect("Expected error events");
 
     print_error_list().await;
+
+    // Clean up the workers and framework before performing the assertions.
+    MWFWrk::abort_worker(&worker_a_id).unwrap();
+    MWFWrk::abort_worker(&worker_b_id).unwrap();
+    MWFWrk::abort_worker(&worker_c_id).unwrap();
+
+    MWF::close().unwrap();
 
     assert_eq!(error_list.missing_error_count, 0);
 
@@ -110,12 +119,6 @@ async fn test_mwf_err_worker_failures() {
     for window in error_list.error_event_list.windows(2) {
         assert!(window[0].error_instance_id < window[1].error_instance_id);
     }
-
-    MWFWrk::abort_worker(&worker_a_id).unwrap();
-    MWFWrk::abort_worker(&worker_b_id).unwrap();
-    MWFWrk::abort_worker(&worker_c_id).unwrap();
-
-    MWF::close().unwrap();
 }
 
 // MWF uses a global runtime instance.

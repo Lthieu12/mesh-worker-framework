@@ -7,6 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-11-27
+
+### Added
+
+- **Batch message sending**
+  - Added `MWFWrk::send_messages()` to send multiple messages to a worker in a single operation.
+  - Added `MWFWrk::send_priority_messages()` to send multiple priority messages to a worker in a single operation.
+  - Each message has its own `MessageID` and `MessageData`.
+  - Message data can contain different Rust types within the same batch.
+  - Batch admission is atomic: either all messages are admitted to the worker channel or none are.
+  - Batch sending waits asynchronously until sufficient channel capacity is available.
+  - Batches exceeding the maximum channel capacity are rejected immediately.
+  - A worker closing while a batch is waiting for capacity causes the batch admission to fail without admitting any messages.
+
+- **MessageData cloning**
+  - Implemented `Clone` for `MessageData`.
+  - Cloning dynamically invokes the `Clone` implementation of the contained concrete type.
+  - Supports shared payloads such as `Arc<T>` without deep-copying the underlying data.
+
+- **New error variants**
+  - Added `Messages_DataCountMismatch` when message IDs and message data collections have different lengths.
+  - Added `Messages_ExceedsChannelCapacity` when a batch exceeds the configured maximum worker channel capacity.
+
+### Changed
+
+- **Batch message scheduling**
+  - Normal batches preserve their original message order and follow FIFO scheduling.
+  - Priority batches preserve their original message order while retaining the existing LIFO scheduling policy between priority submissions.
+  - Priority messages continue to be processed before normal messages.
+  - Each message is still processed individually by the worker task. A callback failure does not prevent subsequent messages in an admitted batch from being processed.
+
+- **WorkerStatus**
+  - Clarified the meaning of `normal_channel_size` and `priority_channel_size`: both include queued commands and outstanding channel capacity reservations.
+
+#### Breaking API changes
+
+- Marked the following public enums as `#[non_exhaustive]`:
+  - `MWFError`
+  - `WorkerState`
+  - `LogAction`
+  - `LogStatus`
+  - `WorkerOutputFormat`
+  - `LogOutputFormat`
+  - `ErrorOutputFormat`
+
+  Downstream crates must include a wildcard (`_`) arm when matching on these enums.
+  This allows new variants to be introduced in future releases without requiring
+  downstream crates to update their exhaustive matches.
+
+- Marked `dev_support::simulation_worker::SimulationBehavior` as `#[non_exhaustive]`.
+
+### Tests
+
+- Added integration tests for normal and priority batch message sending.
+- Added tests for heterogeneous message data, including shared `Arc<T>` payloads.
+- Added tests for concurrent individual and batch message submissions.
+- Added tests for FIFO/LIFO ordering and interleaved batches.
+- Added tests for atomic batch admission, insufficient channel capacity and worker shutdown during pending admission.
+- Added tests for invalid message IDs, mismatched collection sizes and empty batches.
+- Added tests verifying that callback failures do not cancel subsequent batch messages.
+- Added configuration validation tests covering invalid channel capacities, buffer capacities and log file size limits.
+
 ## [0.14.0] - 2026-11-17
 
 ### Added

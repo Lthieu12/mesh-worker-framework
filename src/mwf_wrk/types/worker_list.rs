@@ -24,7 +24,7 @@ impl WorkerList {
     pub fn get_header(format: WorkerOutputFormat) -> String {
         match format {
             WorkerOutputFormat::Terminal => {
-                let header = format!("{:<width_worker$} | {:<width_father$} | {:<width_state$}", "WorkerID", "ParentID", "State", width_worker = terminal_worker_column::WORKER_ID_LEN, width_father = terminal_worker_column::FATHER_ID_LEN, width_state = terminal_worker_column::STATE_LEN,);
+                let header = format!("{:<width_worker$} | {:<width_father$} | {:<width_state$}", "WorkerID", "ParentID", "State", width_worker = terminal_worker_column::WORKER_ID_LEN, width_father = terminal_worker_column::PARENT_ID_LEN, width_state = terminal_worker_column::STATE_LEN,);
 
                 let separator = "-".repeat(header.len());
 
