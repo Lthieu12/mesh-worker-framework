@@ -7,10 +7,10 @@ pub struct WorkerStatus {
     pub worker_state: WorkerState,
     /// Number of occupied normal channel slots, including queued commands and outstanding capacity reservations.
     pub normal_channel_size: usize,
-    /// Maximum number of normal messages that can be queued by the worker.
+    /// Maximum number of commands that can be queued in the normal channel.
     pub normal_channel_capacity: usize,
     /// Number of occupied priority channel slots, including queued commands and outstanding capacity reservations.
     pub priority_channel_size: usize,
-    /// Maximum number of priority messages that can be queued by the worker.
+    /// Maximum number of commands that can be queued in the priority channel.
     pub priority_channel_capacity: usize,
 }

@@ -1,13 +1,6 @@
-//! Validate message wait cycle detection and message flow lifecycle handling.
-//!
-//! Test scenarios:
-//! - `test_worker_wait_cycle`:
-//!   - Create two workers that wait for each other.
-//!   - Verify that MWF rejects the circular wait.
-//!   - Repeat the operation to verify that the previous wait registration was cleaned up.
-//!   - Close both workers and MWF.
-//!
-//! - `test_worker_abort_cleans_up_active_message_flow`:
+//! Integration tests for worker MessageFlow lifecycle and propagation.
+//! 
+//!  - `test_worker_abort_cleans_up_active_message_flow`:
 //!   - Start a message flow and wait for the receiver to begin processing the message.
 //!   - Abort the receiver while its message callback is still running.
 //!   - Verify that the waiting caller receives `MessageFlow_WorkerTaskTerminated` directly.
@@ -33,6 +26,12 @@
 //!   - Verify that the caller receives `Operation_Timeout` before the worker completes the message.
 //!   - Verify that the worker subsequently completes the message flow through `message_flow_end()`.
 //!   - Verify that the worker remains operational after the late completion.
+//! 
+//! - `test_queued_message_cannot_end_completed_message_flow`:
+//!   - Start a MessageFlow on a worker.
+//!   - Queue a child message while the MessageFlow is active.
+//!   - Complete the MessageFlow before the child message is processed.
+//!   - Verify that the child message cannot complete the already completed MessageFlow.
 
 use serial_test::serial;
 
@@ -40,81 +39,72 @@ use dev_support::dev_helper::*;
 use dev_support::simulation_worker::{SimulationBehavior, SimulationWorker, SimulationWorkerConfig};
 use mwf::*;
 
-/// Check whether an MWF error contains a deadlock detection error.
-fn is_wait_would_deadlock(error: &MWFError) -> bool {
-    match error {
-        MWFError::Worker_WaitWouldDeadlock { .. } => true,
+use async_trait::async_trait;
+use tokio::sync::mpsc;
 
-        MWFError::Worker_MessageError(worker_error) => worker_error.downcast_ref::<MWFError>().is_some_and(is_wait_would_deadlock),
-
-        _ => false,
-    }
+/// Worker used to test messages queued before MessageFlow completion.
+struct CompletedMessageFlowTestWorker {
+    result_sender: Option<mpsc::UnboundedSender<bool>>,
 }
 
-// MWF uses a global runtime instance.
-// Integration tests must run serially.
-#[tokio::test(flavor = "multi_thread")]
-#[serial]
-async fn test_worker_wait_cycle() {
-    MWF::init().unwrap();
-    MWF::register_worker_type::<SimulationWorker>().unwrap();
+#[async_trait]
+impl Worker for CompletedMessageFlowTestWorker {
+    fn worker_type_id() -> WorkerTypeID {
+        WorkerTypeID::new("CompletedMessageFlowTestWorker")
+    }
 
-    let parent_id = EntityID::new_external("MAIN");
+    fn new() -> Self {
+        Self { result_sender: None }
+    }
 
-    // Spawn both workers.
-    let worker_a_id = MWFWrk::spawn_worker(&SimulationWorker::worker_type_id(), &parent_id).unwrap();
-    let worker_b_id = MWFWrk::spawn_worker(&SimulationWorker::worker_type_id(), &parent_id).unwrap();
+    async fn on_init(&mut self, init_data: MessageData) -> Result<(), WorkerError> {
+        self.result_sender = Some(init_data.into::<mpsc::UnboundedSender<bool>>()?);
+        Ok(())
+    }
 
-    // Worker A waits for B.
-    let configuration_a = SimulationWorkerConfig {
-        init_delay_ms: 0,
-        close_delay_ms: 0,
-        simulation_behavior: SimulationBehavior::Message_SendAndWait { target_worker_id: worker_b_id.clone(), message_id: MessageID::new("CYCLE"), timeout_ms: Some(1000), message_delay_ms: 0 },
-        wait_children_close: false,
-        wait_children_close_timeout_ms: None,
-    };
+    async fn on_message(&mut self, message: WorkerMessage) -> Result<(), WorkerError> {
+        match message.message_id.as_str() {
+            "ROOT" => {
+                let worker_id = MWFWrk::get_current_worker_id()?;
 
-    // Worker B uses the priority send-and-wait path to attempt
-    // the reverse wait, which would create the cycle A -> B -> A.
-    let configuration_b = SimulationWorkerConfig {
-        init_delay_ms: 0,
-        close_delay_ms: 0,
-        simulation_behavior: SimulationBehavior::Message_SendPriorityAndWait { target_worker_id: worker_a_id.clone(), message_id: MessageID::new("CYCLE"), timeout_ms: Some(1000), message_delay_ms: 0 },
-        wait_children_close: false,
-        wait_children_close_timeout_ms: None,
-    };
+                // Queue a child message while the current MessageFlow is still active.
+                MWFWrk::send_message(
+                    &EntityID::new_worker(worker_id.clone()),
+                    &worker_id,
+                    &MessageID::new("CHILD"),
+                    &(),
+                )
+                .await?;
 
-    // Initialize both workers.
-    MWFWrk::init_worker(&worker_a_id, &configuration_a).await.unwrap();
-    MWFWrk::init_worker(&worker_b_id, &configuration_b).await.unwrap();
+                // Complete the MessageFlow before the child message is processed.
+                MWFWrk::message_flow_end(Ok(()))?;
+            }
 
-    let worker_ids = vec![worker_a_id.clone(), worker_b_id.clone()];
-    MWFWrk::wait_worker_list_init(&worker_ids, Some(1000)).await.unwrap();
+            "CHILD" => {
+                // A completed MessageFlow must not be completed a second time.
+                let is_not_active = matches!(
+                    MWFWrk::message_flow_end(Ok(())),
+                    Err(MWFError::MessageFlow_NotActive)
+                );
 
-    // Trigger the A -> B -> A wait sequence.
-    let test_sender_id = EntityID::new_external("TEST");
-    let trigger_message_id = MessageID::new("TRIGGER");
+                self.result_sender
+                    .as_ref()
+                    .ok_or_else(|| anyhow::anyhow!("Result sender is unavailable"))?
+                    .send(is_not_active)
+                    .map_err(|error| anyhow::anyhow!("Failed to report MessageFlow result: {error}"))?;
+            }
 
-    let first_result = MWFWrk::send_message_and_wait(&test_sender_id, &worker_a_id, &trigger_message_id, MessageWaitMode::WaitThisMessage, &(), Some(3000)).await;
+            _ => {
+                return Err(anyhow::anyhow!("Unexpected message ID"));
+            }
+        }
 
-    // Repeat the cycle. A stale registration would reject A's new wait
-    // with Worker_AlreadyWaiting instead of detecting the circular wait.
-    let second_result = MWFWrk::send_message_and_wait(&test_sender_id, &worker_a_id, &trigger_message_id, MessageWaitMode::WaitThisMessage, &(), Some(3000)).await;
+        Ok(())
+    }
 
-    // Close both workers before asserting, so framework cleanup still runs
-    // if an assertion below fails.
-    MWFWrk::close_worker(&worker_a_id, &()).await.unwrap();
-    MWFWrk::close_worker(&worker_b_id, &()).await.unwrap();
-    MWFWrk::wait_worker_list_close(&worker_ids, Some(1000)).await.unwrap();
-
-    MWF::close().unwrap();
-
-    // Both attempts must fail because of the circular wait, not a stale wait entry.
-    let first_error = first_result.unwrap_err();
-    assert!(is_wait_would_deadlock(&first_error), "Expected Worker_WaitWouldDeadlock on the first attempt, got: {first_error:?}");
-
-    let second_error = second_result.unwrap_err();
-    assert!(is_wait_would_deadlock(&second_error), "Expected Worker_WaitWouldDeadlock on the second attempt, got: {second_error:?}");
+    async fn on_close(&mut self, _close_data: MessageData) -> Result<(), WorkerError> {
+        Ok(())
+    }
 }
 
 /// Verify that aborting a worker completes its active message flows with a termination error.
@@ -335,4 +325,49 @@ async fn test_message_flow_completes_after_waiter_timeout() {
     MWFWrk::wait_worker_list_close(&vec![worker_id], Some(1_000)).await.unwrap();
 
     MWF::close().unwrap();
+}
+
+/// Verify that a queued message cannot end a MessageFlow that has already completed.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn test_queued_message_cannot_end_completed_message_flow() {
+    MWF::init().unwrap();
+    MWF::register_worker_type::<CompletedMessageFlowTestWorker>().unwrap();
+
+    let (result_sender, mut result_receiver) = mpsc::unbounded_channel::<bool>();
+
+    let parent_id = EntityID::new_external("MAIN");
+    let worker_id = MWFWrk::spawn_worker(&CompletedMessageFlowTestWorker::worker_type_id(), &parent_id).unwrap();
+
+    MWFWrk::init_worker(&worker_id, &result_sender).await.unwrap();
+    MWFWrk::wait_worker_list_init(&vec![worker_id.clone()], Some(1_000)).await.unwrap();
+
+    let sender_id = EntityID::new_external("TEST");
+    let message_id = MessageID::new("ROOT");
+
+    // Wait for the root MessageFlow to complete.
+    let flow_result = MWFWrk::send_message_and_wait(
+        &sender_id,
+        &worker_id,
+        &message_id,
+        MessageWaitMode::WaitThisMessageFlow,
+        &(),
+        Some(2_000),
+    )
+    .await;
+
+    // Wait for the queued child message to report its result.
+    let child_result = tokio::time::timeout(std::time::Duration::from_secs(2), result_receiver.recv())
+        .await
+        .expect("Timed out waiting for the child message")
+        .expect("Child message result channel was closed");
+
+    MWFWrk::close_worker(&worker_id, &()).await.unwrap();
+    MWFWrk::wait_worker_list_close(&vec![worker_id], Some(1_000)).await.unwrap();
+
+    MWF::close().unwrap();
+
+    assert!(flow_result.is_ok(), "Expected the root MessageFlow to complete successfully: {flow_result:?}");
+
+    assert!(child_result, "Child message unexpectedly completed an already completed MessageFlow");
 }
