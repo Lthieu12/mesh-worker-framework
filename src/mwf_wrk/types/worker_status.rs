@@ -13,4 +13,6 @@ pub struct WorkerStatus {
     pub priority_channel_size: usize,
     /// Maximum number of commands that can be queued in the priority channel.
     pub priority_channel_capacity: usize,
+    /// Maximum time in milliseconds to wait for channel capacity when the channel is full.
+    pub channel_reservation_timeout_ms: u64,
 }

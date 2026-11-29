@@ -26,13 +26,13 @@ async fn test_mwf_rejects_invalid_configuration() {
 
     // Normal worker channel capacity must be greater than zero.
     let mut configuration = MWFConfiguration::default();
-    configuration.worker_normal_channel_capacity = 0;
+    configuration.worker_default_configuration.normal_channel_capacity = 0;
     configuration.log_file_path = None;
     invalid_configurations.push(("worker_normal_channel_capacity", configuration));
 
     // Priority worker channel capacity must be greater than zero.
     let mut configuration = MWFConfiguration::default();
-    configuration.worker_priority_channel_capacity = 0;
+    configuration.worker_default_configuration.priority_channel_capacity = 0;
     configuration.log_file_path = None;
     invalid_configurations.push(("worker_priority_channel_capacity", configuration));
 

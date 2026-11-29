@@ -64,7 +64,13 @@ impl MWF {
             return Err(MWFError::Framework_AlreadyInitialized);
         }
         // Verify that supplied configuration is valid.
-        if mwf_configuration.worker_normal_channel_capacity == 0 || mwf_configuration.worker_priority_channel_capacity == 0 || mwf_configuration.error_event_buffer_capacity == 0 || mwf_configuration.log_event_buffer_capacity == 0 || mwf_configuration.log_file_max_size_bytes < 1024 {
+        if mwf_configuration.worker_default_configuration.normal_channel_capacity == 0
+            || mwf_configuration.worker_default_configuration.priority_channel_capacity == 0
+            || mwf_configuration.worker_default_configuration.channel_reservation_timeout_ms == 0
+            || mwf_configuration.error_event_buffer_capacity == 0
+            || mwf_configuration.log_event_buffer_capacity == 0
+            || mwf_configuration.log_file_max_size_bytes < 1024
+        {
             return Err(MWFError::Framework_InvalidConfiguration);
         }
         // Initialize the MWF log file if file logging is enabled.

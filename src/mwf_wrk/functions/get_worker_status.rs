@@ -12,12 +12,13 @@ impl MWFWrk {
 
         let mwf_data = mwf_wrk_data_guard.as_ref().ok_or(MWFError::Framework_NotInitialized)?;
         let registry_entry = mwf_data.worker_registry.get_registry_entry(worker_id)?;
-        let normal_channel_capacity = mwf_data.worker_normal_channel_capacity;
-        let priority_channel_capacity = mwf_data.worker_priority_channel_capacity;
+        let normal_channel_capacity = registry_entry.worker_configuration.normal_channel_capacity;
+        let priority_channel_capacity = registry_entry.worker_configuration.priority_channel_capacity;
         let normal_channel_size = normal_channel_capacity - registry_entry.normal_sender_channel.capacity();
         let priority_channel_size = priority_channel_capacity - registry_entry.priority_sender_channel.capacity();
+        let channel_reservation_timeout_ms = registry_entry.worker_configuration.channel_reservation_timeout_ms;
 
-        let worker_status = WorkerStatus { worker_state: registry_entry.worker_state, normal_channel_size, normal_channel_capacity, priority_channel_size, priority_channel_capacity };
+        let worker_status = WorkerStatus { worker_state: registry_entry.worker_state, normal_channel_size, normal_channel_capacity, priority_channel_size, priority_channel_capacity, channel_reservation_timeout_ms };
 
         Ok(worker_status)
     }

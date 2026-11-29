@@ -41,6 +41,9 @@ pub enum MWFError {
     /// This function is not available from an MWF worker context.
     Framework_FunctionNotAvailableFromWorkerContext,
 
+    /// The worker configuration contains invalid values.
+    Worker_InvalidConfiguration,
+
     /// The worker type identifier is invalid.
     WorkerType_Invalid {
         worker_type_id: WorkerTypeID,
@@ -217,6 +220,10 @@ impl fmt::Display for MWFError {
 
             MWFError::Framework_FunctionNotAvailableFromWorkerContext => {
                 write!(f, "This function is not available from an MWF worker context.")
+            }
+
+            MWFError::Worker_InvalidConfiguration => {
+                write!(f, "The provided worker configuration is invalid.")
             }
 
             MWFError::WorkerType_Invalid { worker_type_id } => {

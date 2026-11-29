@@ -50,8 +50,8 @@ mod tests {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         runtime.block_on(async {
             let mut configuration = MWFConfiguration::default();
-            configuration.worker_normal_channel_capacity = 23;
-            configuration.worker_priority_channel_capacity = 7;
+            configuration.worker_default_configuration.normal_channel_capacity = 23;
+            configuration.worker_default_configuration.priority_channel_capacity = 7;
             configuration.timestamp_format = TimestampFormat::UtcTime;
             configuration.error_event_buffer_capacity = 41;
             configuration.log_event_buffer_capacity = 53;
@@ -62,8 +62,8 @@ mod tests {
 
             let actual_configuration = MWF::get_configuration().unwrap();
 
-            assert_eq!(actual_configuration.worker_normal_channel_capacity, configuration.worker_normal_channel_capacity);
-            assert_eq!(actual_configuration.worker_priority_channel_capacity, configuration.worker_priority_channel_capacity);
+            assert_eq!(actual_configuration.worker_default_configuration.normal_channel_capacity, configuration.worker_default_configuration.normal_channel_capacity);
+            assert_eq!(actual_configuration.worker_default_configuration.priority_channel_capacity, configuration.worker_default_configuration.priority_channel_capacity);
             assert_eq!(actual_configuration.timestamp_format, configuration.timestamp_format);
             assert_eq!(actual_configuration.error_event_buffer_capacity, configuration.error_event_buffer_capacity);
             assert_eq!(actual_configuration.log_event_buffer_capacity, configuration.log_event_buffer_capacity);

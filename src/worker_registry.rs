@@ -10,7 +10,7 @@ use tokio::task::JoinHandle;
 use crate::channel::{WorkerNormalSenderChannel, WorkerPrioritySenderChannel};
 use crate::mwf::MWFInstanceID;
 use crate::mwf::{MWFError, MWFPanic};
-use crate::mwf_wrk::types::{EntityID, WorkerID, WorkerInfo, WorkerState, WorkerTypeID};
+use crate::mwf_wrk::types::{EntityID, WorkerConfiguration, WorkerID, WorkerInfo, WorkerState, WorkerTypeID};
 
 /// Information associated with a registered worker.
 #[derive(Debug)]
@@ -24,6 +24,9 @@ pub(crate) struct RegistryEntry {
     /// Current worker state.
     pub(crate) worker_state: WorkerState,
 
+    /// Configuration specific to this worker.
+    pub(crate) worker_configuration: WorkerConfiguration,
+
     /// Channel used to send commands to the worker.
     pub(crate) normal_sender_channel: WorkerNormalSenderChannel,
 
@@ -36,9 +39,30 @@ pub(crate) struct RegistryEntry {
 
 impl RegistryEntry {
     /// Create a registry entry for a newly created worker.
-    fn new(worker_type_id: WorkerTypeID, parent_id: EntityID, normal_sender_channel: WorkerNormalSenderChannel, priority_sender_channel: WorkerPrioritySenderChannel, join_handle: JoinHandle<()>) -> Self {
-        Self { worker_type_id, parent_id, worker_state: WorkerState::Created, normal_sender_channel, priority_sender_channel, join_handle: Some(join_handle) }
+    fn new(worker_type_id: WorkerTypeID, parent_id: EntityID, worker_configuration: WorkerConfiguration, normal_sender_channel: WorkerNormalSenderChannel, priority_sender_channel: WorkerPrioritySenderChannel, join_handle: JoinHandle<()>) -> Self {
+        Self { worker_type_id, parent_id, worker_state: WorkerState::Created, worker_configuration, normal_sender_channel, priority_sender_channel, join_handle: Some(join_handle) }
     }
+}
+
+/// Data required to register a worker.
+pub(crate) struct WorkerRegistrationData {
+    /// Public identifier of the worker type.
+    pub(crate) worker_type_id: WorkerTypeID,
+
+    /// Identifier of the entity that spawned this worker.
+    pub(crate) parent_id: EntityID,
+
+    /// Configuration specific to this worker.
+    pub(crate) worker_config: WorkerConfiguration,
+
+    /// Channel used to send commands to the worker.
+    pub(crate) normal_sender_channel: WorkerNormalSenderChannel,
+
+    /// Channel used to send priority commands to the worker.
+    pub(crate) priority_sender_channel: WorkerPrioritySenderChannel,
+
+    /// Tokio task handle associated with the worker runtime.
+    pub(crate) join_handle: JoinHandle<()>,
 }
 
 /// Stores all workers known by the framework.
@@ -123,10 +147,10 @@ impl Registry {
     }
 
     /// Register a newly created worker.
-    pub(crate) fn add_worker(&mut self, worker_id: &WorkerID, worker_type_id: &WorkerTypeID, parent_id: &EntityID, normal_sender_channel: WorkerNormalSenderChannel, priority_sender_channel: WorkerPrioritySenderChannel, join_handle: JoinHandle<()>) -> Result<(), (MWFError, JoinHandle<()>)> {
+    pub(crate) fn add_worker(&mut self, worker_id: &WorkerID, registration_data: WorkerRegistrationData) -> Result<(), (MWFError, JoinHandle<()>)> {
         // Prevent duplicate WorkerIDs.
         if self.worker_map.contains_key(worker_id) {
-            return Err((MWFError::Worker_AlreadyExists, join_handle));
+            return Err((MWFError::Worker_AlreadyExists, registration_data.join_handle));
         }
 
         // Validate the parent entity.
@@ -136,17 +160,19 @@ impl Registry {
         //
         // External entities are not managed by MWF and therefore
         // cannot be validated.
-        match parent_id {
+        match &registration_data.parent_id {
             EntityID::Worker(parent_id_ref) => {
                 if !Registry::contains_worker(self, parent_id_ref) {
-                    return Err((MWFError::ParentWorker_NotFound, join_handle));
+                    return Err((MWFError::ParentWorker_NotFound, registration_data.join_handle));
                 }
             }
             EntityID::External(_) => {}
         }
 
+        let parent_id = registration_data.parent_id.clone();
+
         // Create the Registry entry associated with the worker.
-        let registry_entry = RegistryEntry::new(worker_type_id.clone(), parent_id.clone(), normal_sender_channel, priority_sender_channel, join_handle);
+        let registry_entry = RegistryEntry::new(registration_data.worker_type_id, registration_data.parent_id, registration_data.worker_config, registration_data.normal_sender_channel, registration_data.priority_sender_channel, registration_data.join_handle);
         // Register the worker.
         self.worker_map.insert(worker_id.to_owned(), registry_entry);
 
@@ -155,7 +181,7 @@ impl Registry {
         // child_worker_map only stores existing relationships.
         //
         // workers without children do not have an entry in this map.
-        self.child_worker_map.entry(parent_id.clone()).or_default().push(worker_id.to_owned());
+        self.child_worker_map.entry(parent_id).or_default().push(worker_id.to_owned());
 
         Ok(())
     }
@@ -263,5 +289,12 @@ impl Registry {
         let registry_entry = self.get_registry_entry_mut(worker_id)?;
         let join_handle = registry_entry.join_handle.take().expect(MWFPanic::Worker_JoinHandleMissing.message());
         Ok(join_handle)
+    }
+
+    /// Retrieve the configuration associated with a worker.
+    pub(crate) fn get_worker_configuration(&self, worker_id: &WorkerID) -> Result<WorkerConfiguration, MWFError> {
+        let registry_entry = self.worker_map.get(worker_id).ok_or(MWFError::Worker_NotFound)?;
+
+        Ok(registry_entry.worker_configuration.clone())
     }
 }
