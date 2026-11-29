@@ -75,6 +75,12 @@ pub enum MWFError {
     /// A worker communication channel is closed.
     Worker_ChannelClosed,
 
+    /// A timeout occurred while waiting to reserve channel capacity for a worker.
+    Worker_ChannelReservationTimeout {
+        worker_id: WorkerID,
+        timeout_ms: u64,
+    },
+
     /// The requested worker already exists.
     Worker_AlreadyExists,
 
@@ -256,6 +262,10 @@ impl fmt::Display for MWFError {
 
             MWFError::Worker_ChannelClosed => {
                 write!(f, "A worker communication channel is closed.")
+            }
+
+            MWFError::Worker_ChannelReservationTimeout { worker_id, timeout_ms } => {
+                write!(f, "Timed out after {timeout_ms} ms while waiting to reserve channel capacity for worker '{worker_id}'.")
             }
 
             MWFError::Worker_AlreadyExists => {

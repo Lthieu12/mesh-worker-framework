@@ -13,6 +13,7 @@
 //! This guarantees that commands are processed by a worker in the
 //! same order they are accepted by MWF.
 
+use std::time::Duration;
 use tokio::sync::mpsc::{Receiver, Sender};
 use tokio::sync::oneshot;
 
@@ -137,27 +138,33 @@ fn validate_sender_and_receiver(worker_registry: &Registry, sender_id: &EntityID
     Ok(())
 }
 
-/// Retrieve the sender channel associated with a worker.
+/// Retrieve the sender channel and reservation timeout associated with a worker.
 ///
 /// The sender and receiver states are validated before the
-/// channel is returned.
-pub(crate) fn get_sender_channel(sender_id: &EntityID, receiver_id: &WorkerID, channel: WorkerChannel) -> Result<WorkerSenderChannel, MWFError> {
+/// channel and its configuration are returned.
+pub(crate) fn get_sender_channel(sender_id: &EntityID, receiver_id: &WorkerID, channel: WorkerChannel) -> Result<(WorkerSenderChannel, u64), MWFError> {
     let mwf_data_guard = MWF_WRK_DATA.read().expect(MWFPanic::MWFWrkData_ReadLockPoisoned.message());
     let mwf_data = mwf_data_guard.as_ref().ok_or(MWFError::Framework_NotInitialized)?;
 
     validate_sender_and_receiver(&mwf_data.worker_registry, sender_id, receiver_id)?;
 
+    // Retrieve the worker-specific reservation timeout.
+    let worker_configuration = mwf_data.worker_registry.get_worker_configuration(receiver_id)?;
+    let timeout_ms = worker_configuration.channel_reservation_timeout_ms;
+
     // Retrieve the communication channel associated with the receiver.
-    match channel {
-        WorkerChannel::Normal => mwf_data.worker_registry.get_worker_normal_channel(receiver_id),
-        WorkerChannel::Priority => mwf_data.worker_registry.get_worker_priority_channel(receiver_id),
-    }
+    let sender_channel = match channel {
+        WorkerChannel::Normal => mwf_data.worker_registry.get_worker_normal_channel(receiver_id)?,
+        WorkerChannel::Priority => mwf_data.worker_registry.get_worker_priority_channel(receiver_id)?,
+    };
+
+    Ok((sender_channel, timeout_ms))
 }
 
-/// Retrieve the sender channel after validating the maximum batch capacity.
-pub(crate) fn get_sender_channel_for_batch(sender_id: &EntityID, receiver_id: &WorkerID, channel: WorkerChannel, message_count: usize) -> Result<WorkerSenderChannel, MWFError> {
-    // Validate the workers and retrieve their sender channel.
-    let sender_channel = get_sender_channel(sender_id, receiver_id, channel)?;
+/// Retrieve the sender channel and reservation timeout after validating the maximum batch capacity.
+pub(crate) fn get_sender_channel_for_batch(sender_id: &EntityID, receiver_id: &WorkerID, channel: WorkerChannel, message_count: usize) -> Result<(WorkerSenderChannel, u64), MWFError> {
+    // Validate the workers and retrieve their sender channel and reservation timeout.
+    let (sender_channel, timeout_ms) = get_sender_channel(sender_id, receiver_id, channel)?;
 
     // Retrieve the maximum channel capacity.
     let channel_capacity = sender_channel.max_capacity();
@@ -167,7 +174,7 @@ pub(crate) fn get_sender_channel_for_batch(sender_id: &EntityID, receiver_id: &W
         return Err(MWFError::Messages_ExceedsChannelCapacity { message_count, channel_capacity });
     }
 
-    Ok(sender_channel)
+    Ok((sender_channel, timeout_ms))
 }
 
 /// Send a worker command while synchronizing message admission with worker shutdown.
@@ -176,10 +183,19 @@ pub(crate) fn get_sender_channel_for_batch(sender_id: &EntityID, receiver_id: &W
 /// Worker states are checked again immediately before inserting the command.
 pub(crate) async fn send_worker_command(sender_id: &EntityID, receiver_id: &WorkerID, channel: WorkerChannel, command: WorkerCommand) -> Result<(), MWFError> {
     // Validate the workers and retrieve the sender channel.
-    let sender_channel = get_sender_channel(sender_id, receiver_id, channel)?;
+    let (sender_channel, timeout_ms) = get_sender_channel(sender_id, receiver_id, channel)?;
 
     // Reserve channel capacity without holding the registry lock.
-    let permit = sender_channel.reserve().await.map_err(|_| MWFError::Worker_ChannelClosed)?;
+    let reservation_result = tokio::time::timeout(Duration::from_millis(timeout_ms), sender_channel.reserve()).await;
+
+    // Handle the reservation result.
+    let permit = match reservation_result {
+        Ok(Ok(permit)) => permit,
+        Ok(Err(_)) => return Err(MWFError::Worker_ChannelClosed),
+        Err(_) => {
+            return Err(MWFError::Worker_ChannelReservationTimeout { worker_id: receiver_id.clone(), timeout_ms });
+        }
+    };
 
     // Revalidate worker states while synchronizing with close_worker().
     let mwf_data_guard = MWF_WRK_DATA.read().expect(MWFPanic::MWFWrkData_ReadLockPoisoned.message());
@@ -197,7 +213,7 @@ pub(crate) async fn send_worker_command(sender_id: &EntityID, receiver_id: &Work
 ///
 /// All commands are inserted into the channel after reserving sufficient
 /// capacity and validating worker states.
-pub(crate) async fn send_worker_commands(sender_id: &EntityID, receiver_id: &WorkerID, sender_channel: WorkerSenderChannel, batch_id: MessageInstanceID, commands: Vec<WorkerCommand>) -> Result<(), MWFError> {
+pub(crate) async fn send_worker_commands(sender_id: &EntityID, receiver_id: &WorkerID, sender_channel: WorkerSenderChannel, timeout_ms: u64, batch_id: MessageInstanceID, commands: Vec<WorkerCommand>) -> Result<(), MWFError> {
     // An empty batch does not modify the worker queue.
     if commands.is_empty() {
         return Ok(());
@@ -205,8 +221,17 @@ pub(crate) async fn send_worker_commands(sender_id: &EntityID, receiver_id: &Wor
 
     let message_count = commands.len();
 
-    // Reserve capacity for all messages without holding the registry lock.
-    let permits = sender_channel.reserve_many(message_count).await.map_err(|_| MWFError::Worker_ChannelClosed)?;
+    // Reserve channel capacity without holding the registry lock.
+    let reservation_result = tokio::time::timeout(Duration::from_millis(timeout_ms), sender_channel.reserve_many(message_count)).await;
+
+    // Handle the reservation result.
+    let permits = match reservation_result {
+        Ok(Ok(permits)) => permits,
+        Ok(Err(_)) => return Err(MWFError::Worker_ChannelClosed),
+        Err(_) => {
+            return Err(MWFError::Worker_ChannelReservationTimeout { worker_id: receiver_id.clone(), timeout_ms });
+        }
+    };
 
     // Revalidate worker states while synchronizing with close_worker().
     let mwf_data_guard = MWF_WRK_DATA.read().expect(MWFPanic::MWFWrkData_ReadLockPoisoned.message());

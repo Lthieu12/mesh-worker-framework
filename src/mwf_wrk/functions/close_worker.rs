@@ -8,15 +8,66 @@ use crate::mwf_wrk::types::MessageData;
 use crate::mwf_wrk::types::WorkerID;
 use crate::mwf_wrk::types::WorkerState;
 use crate::worker_task::current_worker_id;
+use std::time::Duration;
+
+/// Restores the worker state to Initialized if the Close command is not queued.
+struct WorkerCloseStateGuard {
+    worker_id: WorkerID,
+    committed: bool,
+}
+
+impl WorkerCloseStateGuard {
+    fn new(worker_id: WorkerID) -> Self {
+        Self { worker_id, committed: false }
+    }
+
+    fn commit(&mut self) {
+        self.committed = true;
+    }
+}
+
+impl Drop for WorkerCloseStateGuard {
+    fn drop(&mut self) {
+        if self.committed {
+            return;
+        }
+
+        // Restore the worker state if the Close command was not queued.
+        // Recover the lock even if it is poisoned to avoid panicking during Drop.
+        let mut mwf_data_guard = match MWF_WRK_DATA.write() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+
+        let Some(mwf_data) = mwf_data_guard.as_mut() else {
+            return;
+        };
+
+        if matches!(mwf_data.worker_registry.get_worker_state(&self.worker_id), Ok(WorkerState::Closing)) {
+            let _ = mwf_data.worker_registry.set_worker_state(&self.worker_id, WorkerState::Initialized);
+        }
+    }
+}
 
 impl MWFWrk {
     /// Request worker shutdown.
     ///
-    /// The worker state is immediately changed to Closing.
-    /// This function only queues the Close command and does not wait
-    /// for on_close() completion.
+    /// The worker state is changed to `Closing` before waiting for channel capacity.
+    /// If the Close command cannot be queued, the worker state is restored to `Initialized`.
     ///
-    /// This function cannot be called by a worker to close itself.
+    /// This function only queues the Close command and does not wait for `on_close()`
+    /// completion.
+    ///
+    /// A worker cannot call this function to close itself.
+    ///
+    /// # Arguments
+    ///
+    /// * `worker_id` - Identifier of the worker to close.
+    /// * `close_data` - Application-defined data passed to the worker's `on_close()` method.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the Close command is successfully queued, or an error if the operation fails.
     pub async fn close_worker<TCloseData>(worker_id: &WorkerID, close_data: &TCloseData) -> Result<(), MWFError>
     where
         TCloseData: Clone + Send + Sync + 'static,
@@ -29,24 +80,67 @@ impl MWFWrk {
             return Err(MWFError::Worker_CannotManageSelf);
         }
 
-        // Change worker state to Closing
-        // and read MWF data to retrieve the worker channel
-        // associated with the target worker.
-        //
+        // Retrieve the worker channel and reservation timeout.
         // Only workers in the Initialized state can be closed.
-        let normal_sender_channel = {
-            let mut mwf_data_guard = MWF_WRK_DATA.write().expect(MWFPanic::MWFWrkData_WriteLockPoisoned.message());
-            let mwf_data = mwf_data_guard.as_mut().ok_or(MWFError::Framework_NotInitialized)?;
+        let (normal_sender_channel, timeout_ms) = {
+            let mwf_data_guard = MWF_WRK_DATA.read().expect(MWFPanic::MWFWrkData_ReadLockPoisoned.message());
+            let mwf_data = mwf_data_guard.as_ref().ok_or(MWFError::Framework_NotInitialized)?;
+
             let worker_state = mwf_data.worker_registry.get_worker_state(worker_id)?;
             if worker_state != WorkerState::Initialized {
                 return Err(MWFError::Worker_NotInitialized);
             }
-            mwf_data.worker_registry.set_worker_state(worker_id, WorkerState::Closing)?;
-            mwf_data.worker_registry.get_worker_normal_channel(worker_id)?
+
+            let normal_sender_channel = mwf_data.worker_registry.get_worker_normal_channel(worker_id)?;
+            let worker_configuration = mwf_data.worker_registry.get_worker_configuration(worker_id)?;
+
+            (normal_sender_channel, worker_configuration.channel_reservation_timeout_ms)
         };
 
-        // Send the Close command to WorkerTask.
-        normal_sender_channel.send(WorkerCommandEnvelope::single(WorkerCommand::Close { close_data: MessageData::new(close_data) })).await.map_err(|_| MWFError::Worker_ChannelClosed)?;
+        // Clone closing data outside the registry lock.
+        let close_data = MessageData::new(close_data);
+
+        {
+            let mut mwf_data_guard = MWF_WRK_DATA.write().expect(MWFPanic::MWFWrkData_WriteLockPoisoned.message());
+            let mwf_data = mwf_data_guard.as_mut().ok_or(MWFError::Framework_NotInitialized)?;
+
+            let worker_state = mwf_data.worker_registry.get_worker_state(worker_id)?;
+            if worker_state != WorkerState::Initialized {
+                return Err(MWFError::Worker_NotInitialized);
+            }
+
+            mwf_data.worker_registry.set_worker_state(worker_id, WorkerState::Closing)?;
+        }
+
+        // Create the rollback guard after releasing the registry lock.
+        let mut close_state_guard = WorkerCloseStateGuard::new(worker_id.clone());
+
+        // Reserve channel capacity without holding the registry lock.
+        let reservation_result = tokio::time::timeout(Duration::from_millis(timeout_ms), normal_sender_channel.reserve()).await;
+
+        // Handle the reservation result.
+        let permit = match reservation_result {
+            Ok(Ok(permit)) => permit,
+            Ok(Err(_)) => return Err(MWFError::Worker_ChannelClosed),
+            Err(_) => {
+                return Err(MWFError::Worker_ChannelReservationTimeout { worker_id: worker_id.clone(), timeout_ms });
+            }
+        };
+
+        // Revalidate the worker state and synchronize shutdown with other worker operations.
+        let mut mwf_data_guard = MWF_WRK_DATA.write().expect(MWFPanic::MWFWrkData_WriteLockPoisoned.message());
+        let mwf_data = mwf_data_guard.as_mut().ok_or(MWFError::Framework_NotInitialized)?;
+
+        let worker_state = mwf_data.worker_registry.get_worker_state(worker_id)?;
+        if worker_state != WorkerState::Closing {
+            return Err(MWFError::Worker_NotInitialized);
+        }
+
+        // Insert the Close command before releasing the registry lock.
+        permit.send(WorkerCommandEnvelope::single(WorkerCommand::Close { close_data }));
+
+        // Prevent the guard from restoring the worker state.
+        close_state_guard.commit();
 
         Ok(())
     }

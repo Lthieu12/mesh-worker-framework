@@ -12,11 +12,22 @@ use crate::worker_task::current_worker_id;
 impl MWFWrk {
     /// Request worker initialization.
     ///
-    /// The worker state is immediately changed to Initializing.
-    /// This function only queues the Init command and does not wait
-    /// for on_init() completion.
+    /// The worker state is changed to `Initializing` when the Init command is admitted
+    /// into its communication channel.
     ///
-    /// This function cannot be called by a worker to initialize itself.
+    /// This function only queues the Init command and does not wait for `on_init()`
+    /// completion.
+    ///
+    /// A worker cannot call this function to initialize itself.
+    ///
+    /// # Arguments
+    ///
+    /// * `worker_id` - Identifier of the worker to initialize.
+    /// * `init_data` - Application-defined data passed to the worker's `on_init()` method.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the Init command is successfully queued, or an error if the operation fails.
     pub async fn init_worker<TInitData>(worker_id: &WorkerID, init_data: &TInitData) -> Result<(), MWFError>
     where
         TInitData: Clone + Send + Sync + 'static,
@@ -29,25 +40,41 @@ impl MWFWrk {
             return Err(MWFError::Worker_CannotManageSelf);
         }
 
-        // Change worker state to Initializing
-        // and read MWF data to retrieve the worker channel
-        // associated with the target worker.
-        //
+        // Retrieve the worker channel.
         // Only workers in the Created state can be initialized.
         let normal_sender_channel = {
-            let mut mwf_data_guard = MWF_WRK_DATA.write().expect(MWFPanic::MWFWrkData_WriteLockPoisoned.message());
-            let mwf_data = mwf_data_guard.as_mut().ok_or(MWFError::Framework_NotInitialized)?;
+            let mwf_data_guard = MWF_WRK_DATA.read().expect(MWFPanic::MWFWrkData_ReadLockPoisoned.message());
+            let mwf_data = mwf_data_guard.as_ref().ok_or(MWFError::Framework_NotInitialized)?;
+
             let worker_state = mwf_data.worker_registry.get_worker_state(worker_id)?;
             if worker_state != WorkerState::Created {
                 return Err(MWFError::Worker_AlreadyInitialized);
             }
-            mwf_data.worker_registry.set_worker_state(worker_id, WorkerState::Initializing)?;
 
             mwf_data.worker_registry.get_worker_normal_channel(worker_id)?
         };
 
-        // Send the Init command to WorkerTask.
-        normal_sender_channel.send(WorkerCommandEnvelope::single(WorkerCommand::Init { init_data: MessageData::new(init_data) })).await.map_err(|_| MWFError::Worker_ChannelClosed)?;
+        // Clone initialization data outside the registry lock.
+        let init_data = MessageData::new(init_data);
+
+        // Reserve channel capacity without holding the registry lock.
+        // No timeout is required because an uninitialized worker cannot receive application messages.
+        let permit = normal_sender_channel.reserve().await.map_err(|_| MWFError::Worker_ChannelClosed)?;
+
+        // Revalidate the worker state and synchronize initialization with other worker operations.
+        let mut mwf_data_guard = MWF_WRK_DATA.write().expect(MWFPanic::MWFWrkData_WriteLockPoisoned.message());
+        let mwf_data = mwf_data_guard.as_mut().ok_or(MWFError::Framework_NotInitialized)?;
+
+        let worker_state = mwf_data.worker_registry.get_worker_state(worker_id)?;
+        if worker_state != WorkerState::Created {
+            return Err(MWFError::Worker_AlreadyInitialized);
+        }
+
+        // Change the worker state to Initializing.
+        mwf_data.worker_registry.set_worker_state(worker_id, WorkerState::Initializing)?;
+
+        // Insert the Init command before releasing the registry lock.
+        permit.send(WorkerCommandEnvelope::single(WorkerCommand::Init { init_data }));
 
         Ok(())
     }

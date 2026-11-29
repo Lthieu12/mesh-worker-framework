@@ -52,7 +52,7 @@ impl MWFWrk {
 
         // Retrieve the sender channel and validate the maximum batch capacity
         // before generating message instance IDs or cloning message data.
-        let sender_channel = get_sender_channel_for_batch(sender_id, receiver_id, channel, message_ids.len())?;
+        let (sender_channel, timeout_ms) = get_sender_channel_for_batch(sender_id, receiver_id, channel, message_ids.len())?;
 
         // Inherit the current message flow only when sending to the same worker.
         let inheritance_context = Self::get_message_inheritance_context_for_receiver(receiver_id);
@@ -78,6 +78,6 @@ impl MWFWrk {
             .collect();
 
         // Send the complete batch to the target worker.
-        send_worker_commands(sender_id, receiver_id, sender_channel, batch_id, commands).await
+        send_worker_commands(sender_id, receiver_id, sender_channel, timeout_ms, batch_id, commands).await
     }
 }
