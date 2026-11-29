@@ -5,7 +5,15 @@ use crate::mwf_wrk::types::WorkerID;
 use crate::mwf_wrk::types::WorkerStatus;
 
 impl MWFWrk {
-    /// Get the current status of a worker.
+    /// Returns the current status of a worker.
+    ///
+    /// # Arguments
+    ///
+    /// * `worker_id` - Identifier of the worker whose status is requested.
+    ///
+    /// # Returns
+    ///
+    /// The worker's [`WorkerStatus`], or an `MWFError` if MWF is not initialized or the worker is not known to MWF.
     pub fn get_worker_status(worker_id: &WorkerID) -> Result<WorkerStatus, MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         let mwf_wrk_data_guard = MWF::validate_api_context()?;

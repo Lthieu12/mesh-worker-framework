@@ -7,6 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-11-29
+
+### Added
+
+- **Per-worker configuration**
+  - Added `WorkerDefaultConfig` to define the default channel capacities and channel reservation timeout applied to newly spawned workers.
+  - Added `WorkerConfig` to customize normal channel capacity, priority channel capacity and channel reservation timeout for individual workers.
+  - Added `MWFWrk::spawn_worker_with_config()` to spawn workers with a custom configuration.
+  - Added `MWFWrk::get_worker_config()` to retrieve the configuration associated with a worker.
+  - Extended `WorkerStatus` with `channel_reservation_timeout_ms` to expose each worker's configured reservation timeout.
+
+- **Channel reservation timeouts**
+  - Added `channel_reservation_timeout_ms` to configure the maximum time spent waiting for sufficient channel capacity.
+  - Applied reservation timeouts to normal and priority message sending, including batch message sending, and worker closure requests.
+  - Added `MWFError::Worker_ChannelReservationTimeout` when channel capacity cannot be reserved within the configured timeout.
+  - Added `MWFError::Worker_InvalidConfiguration` for invalid worker-specific configurations.
+
+### Changed
+
+- **Worker configuration**
+  - Grouped default worker channel capacities and reservation timeout into `WorkerDefaultConfig`, accessible through `MWFConfig::worker_default_config`.
+  - Workers spawned with `MWFWrk::spawn_worker()` inherit the framework's default worker configuration.
+  - Workers spawned with `MWFWrk::spawn_worker_with_config()` use their individually supplied configuration.
+  - `MWFWrk::get_worker_status()` now reports the actual channel capacities and reservation timeout configured for each worker.
+
+- **Worker closure**
+  - `MWFWrk::close_worker()` now restores the worker to the `Initialized` state if channel reservation times out, the channel is closed before admission, or the operation is cancelled before the Close command is queued.
+  - Close commands remain ordered after commands already admitted to the normal channel.
+
+#### Breaking API changes
+
+- Renamed `MWFConfiguration` to `MWFConfig`.
+- Renamed `MWF::init_with_configuration()` to `MWF::init_with_config()`.
+- Renamed `MWF::get_configuration()` to `MWF::get_config()`.
+- Moved `worker_normal_channel_capacity` and `worker_priority_channel_capacity` from `MWFConfig` into the nested `worker_default_configuration` field, using `normal_channel_capacity` and `priority_channel_capacity`.
+- Added `channel_reservation_timeout_ms` to the public `WorkerStatus` structure. Applications constructing `WorkerStatus` directly or destructuring all its fields must account for this new field.
+
+  Example configuration:
+
+  ```rust
+  let config = MWFConfig {
+      worker_default_configuration: WorkerDefaultConfig {
+          normal_channel_capacity: 100,
+          ..Default::default()
+      },
+      ..Default::default()
+  };
+  ```
+
+#### Runtime behavior and compatibility
+
+- Channel capacity reservations are now bounded by the receiving worker's configured `channel_reservation_timeout_ms`. The default is 1,000 milliseconds.
+- Applications that previously relied on message sending waiting indefinitely for channel capacity may need to increase this timeout or handle `MWFError::Worker_ChannelReservationTimeout`.
+- The reservation timeout does not limit the execution time of worker callbacks.
+
+### Tests
+
+- Added tests for default and custom worker configurations.
+- Added tests for invalid worker configurations.
+- Added tests for normal and priority channel reservation timeouts, including batch message sending.
+- Added tests for worker closure reservation timeouts and cancellation, verifying that the worker state is restored correctly.
+
 ## [0.15.0] - 2026-11-27
 
 ### Added

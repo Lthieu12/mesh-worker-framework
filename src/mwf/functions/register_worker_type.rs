@@ -6,26 +6,18 @@ use crate::mwf_wrk::traits::Worker;
 use crate::mwf_wrk::types::WorkerConstructor;
 
 impl MWF {
-    /// Register a worker type.
+    /// Registers a worker type with MWF.
     ///
-    /// worker types must be registered before they can be
-    /// instantiated by MWF.
+    /// A worker type must be registered before an instance of that type can be spawned with
+    /// `MWFWrk::spawn_worker()` or `MWFWrk::spawn_worker_with_config()`.
     ///
-    /// Registration associates the worker's WorkerTypeID
-    /// with:
-    /// - its Rust type name, used for diagnostics;
-    /// - a constructor function used by MWF to create new
-    ///   worker instances dynamically.
+    /// # Arguments
     ///
-    /// The registered constructor creates a new default
-    /// instance of the worker each time MWF spawns it.
+    /// None.
     ///
-    /// Returns:
-    /// - Framework_NotInitialized if MWF has not been initialized.
-    /// - WorkerType_AlreadyRegistered if the worker type has
-    ///   already been registered.
-    /// - Worker_DuplicateWorkerTypeID if the WorkerTypeID is
-    ///   already associated with a different Rust worker type.
+    /// # Returns
+    ///
+    /// `Ok(())` if the worker type is registered, or an `MWFError` if registration fails.
     pub fn register_worker_type<TWorker>() -> Result<(), MWFError>
     where
         TWorker: Worker + Send + 'static,

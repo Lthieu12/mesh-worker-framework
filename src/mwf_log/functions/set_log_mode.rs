@@ -9,13 +9,21 @@ use crate::mwf_wrk::types::WorkerID;
 use std::sync::atomic::Ordering;
 
 impl MWFLog {
-    /// Change the current MWF logging mode.
+    /// Changes the current MWF logging mode.
     ///
-    /// When LogSelected is used, the provided worker list
-    /// replaces the previously configured selection.
+    /// When `log_mode` is `LogMode::LogSelected` and `logged_worker_list` is `Some`, the supplied
+    /// list replaces the current selection. When `logged_worker_list` is `None`, the existing
+    /// selection is kept unchanged.
     ///
-    /// Returns Framework_NotInitialized if MWF has not
-    /// been initialized through MWF::init().
+    /// # Arguments
+    ///
+    /// * `log_mode` - Logging mode to activate.
+    /// * `logged_worker_list` - Optional worker selection. `Some` replaces the current selection;
+    ///   `None` keeps it unchanged.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the operation succeeds, or an `MWFError` if it fails.
     pub fn set_log_mode(log_mode: LogMode, logged_worker_list: Option<Vec<WorkerID>>) -> Result<(), MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

@@ -23,7 +23,7 @@ async fn test_worker_configuration() {
     let parent_id = EntityID::new_external("MAIN");
 
     // Retrieve the framework default configuration.
-    let default_configuration = MWF::get_config().unwrap().worker_default_configuration;
+    let default_configuration = MWF::get_config().unwrap().worker_default_config;
 
     // Spawn a worker using the framework default configuration.
     let default_worker_id = MWFWrk::spawn_worker(&SimulationWorker::worker_type_id(), &parent_id).unwrap();

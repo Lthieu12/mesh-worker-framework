@@ -3,19 +3,26 @@ use crate::mwf::MWFError;
 use crate::mwf_wrk::types::EntityID;
 
 impl MWFWrk {
-    /// Request initialization of all child workers of an entity.
+    /// Requests initialization of the direct child workers of an entity.
     ///
-    /// Each worker is initialized sequentially by queuing an Init command
-    /// with its corresponding initializing data.
+    /// The child list is obtained when this function starts; children created afterwards are not
+    /// included. Init commands are queued sequentially with the corresponding initialization
+    /// data. Each worker enters `Initializing` when its Init command is admitted to its command
+    /// channel.
     ///
-    /// The worker state is immediately changed to Initializing.
-    /// This function does not wait for `on_init()` completion.
+    /// This function only queues the Init commands; it does not wait for `on_init()` to finish.
+    /// If an error occurs, processing stops. Previously queued Init commands remain in effect,
+    /// and children not yet processed are left unchanged.
     ///
-    /// Returns an error if the number of child worker IDs does not match the number of initializing data entries.
-    /// Returns an error if one of the workers cannot be initialized.
-    /// Workers processed before the error may already have received their Init command.
+    /// # Arguments
     ///
-    /// This function cannot be called by a worker to initialize itself.
+    /// * `entity_id` - Entity whose direct child workers are requested to initialize.
+    /// * `init_data` - Initialization data for each child, in the same order as the child IDs.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if all child Init commands are queued, or an `MWFError` if the data count is
+    /// incorrect or a child cannot be initialized. Processing stops at the first error.
     pub async fn init_children<TInitData>(entity_id: &EntityID, init_data: &[TInitData]) -> Result<(), MWFError>
     where
         TInitData: Clone + Send + Sync + 'static,

@@ -31,7 +31,15 @@ impl std::fmt::Display for ErrorList {
 }
 
 impl ErrorList {
-    /// Returns the column header corresponding to the requested format.
+    /// Returns the column header for the requested error output format.
+    ///
+    /// # Arguments
+    ///
+    /// * `format` - Output format used for the column header.
+    ///
+    /// # Returns
+    ///
+    /// A header string for the requested output format.
     pub fn get_header(format: ErrorOutputFormat) -> String {
         match format {
             ErrorOutputFormat::Terminal => {
@@ -57,7 +65,18 @@ impl ErrorList {
         }
     }
 
-    /// Converts all error events into strings.
+    /// Converts the error events in this list into formatted strings.
+    ///
+    /// The returned strings contain event rows only; use `get_header()` separately to obtain
+    /// the column header.
+    ///
+    /// # Arguments
+    ///
+    /// * `format` - Output format used to format the error event rows.
+    ///
+    /// # Returns
+    ///
+    /// The formatted error event rows. The header is not included.
     pub fn to_string_list(&self, format: ErrorOutputFormat) -> Vec<String> {
         match format {
             ErrorOutputFormat::Terminal => self.error_event_list.iter().map(|error_event| error_event.to_terminal_string()).collect(),

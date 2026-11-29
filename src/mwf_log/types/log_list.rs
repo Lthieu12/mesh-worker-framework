@@ -29,7 +29,15 @@ impl std::fmt::Display for LogList {
 }
 
 impl LogList {
-    /// Returns the column header corresponding to the requested format.
+    /// Returns the column header for the requested log output format.
+    ///
+    /// # Arguments
+    ///
+    /// * `format` - Output format used for the column header.
+    ///
+    /// # Returns
+    ///
+    /// A header string for the requested output format.
     pub fn get_header(format: LogOutputFormat) -> String {
         match format {
             LogOutputFormat::Terminal => {
@@ -61,7 +69,18 @@ impl LogList {
         }
     }
 
-    /// Converts all log events into strings.
+    /// Converts the log events in this list into formatted strings.
+    ///
+    /// The returned strings contain event rows only; use `get_header()` separately to obtain
+    /// the column header.
+    ///
+    /// # Arguments
+    ///
+    /// * `format` - Output format used to format the log event rows.
+    ///
+    /// # Returns
+    ///
+    /// The formatted log event rows. The header is not included.
     pub fn to_string_list(&self, format: LogOutputFormat) -> Vec<String> {
         match format {
             LogOutputFormat::Terminal => self.log_event_list.iter().map(|log_event| log_event.to_terminal_string()).collect(),

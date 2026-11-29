@@ -8,26 +8,57 @@ use crate::string_helper;
 pub struct MessageID(String);
 
 impl MessageID {
-    /// Creates a message identifier.
+    /// Creates a message identifier from a string-like value.
+    ///
+    /// # Arguments
+    ///
+    /// * `message_id` - Identifier describing the message purpose.
+    ///
+    /// # Returns
+    ///
+    /// A [`MessageID`] containing the supplied value.
     pub fn new(message_id: impl Into<String>) -> Self {
         Self(message_id.into())
     }
 
     /// Returns the identifier as a string slice.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// A string slice containing the message identifier.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
-    /// Returns a shortened version of the identifier.
+    /// Returns a shortened version of the identifier that fits within the requested length.
+    ///
+    /// # Arguments
+    ///
+    /// * `max_len` - Maximum requested length of the shortened string.
+    ///
+    /// # Returns
+    ///
+    /// A shortened string representation of the message identifier.
     pub fn to_short_string(&self, max_len: usize) -> String {
         string_helper::to_short_string(self.as_str(), max_len)
     }
 
-    /// Returns true if the identifier is valid.
+    /// Returns whether the message identifier is valid.
     ///
-    // Validation only rejects identifiers that would break MWF itself
-    // (logging, formatting, diagnostics, etc.).
-    // Application-specific naming rules are intentionally left to the user.
+    /// Validation rejects empty or whitespace-only identifiers and identifiers containing line
+    /// breaks (`\n` or `\r`). Application-specific naming rules are left to the user.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// `true` if the identifier is valid; otherwise, `false`.
     pub fn is_valid(&self) -> bool {
         let id = self.0.trim();
         !id.is_empty() && !id.contains('\n') && !id.contains('\r')

@@ -6,14 +6,23 @@ use crate::worker_task::current_worker_context;
 use crate::worker_task::scope_worker_context;
 
 impl MWFWrk {
-    /// Execute blocking work without blocking the MWF runtime.
+    /// Executes blocking work without blocking the MWF asynchronous runtime.
     ///
-    /// Typical uses include native DLL calls and CPU-intensive computations.
+    /// Typical uses include native DLL calls and CPU-intensive computations. The closure runs
+    /// on Tokio's blocking thread pool, allowing the runtime to continue executing other MWF
+    /// workers.
     ///
-    /// This is a thin wrapper around [`tokio::task::spawn_blocking`].
+    /// When called from an MWF worker task, the current worker context and message inheritance
+    /// context are made available while the closure executes.
     ///
-    /// The blocking work is executed on Tokio's blocking thread pool,
-    /// allowing the Tokio runtime to continue executing other MWF workers.
+    /// # Arguments
+    ///
+    /// * `f` - Blocking closure to execute on Tokio's blocking thread pool.
+    ///
+    /// # Returns
+    ///
+    /// The value returned by the closure, or `MWFError::BlockingTask_Failed` if the blocking task
+    /// fails to join successfully.
     pub async fn spawn_blocking<F, R>(f: F) -> Result<R, MWFError>
     where
         F: FnOnce() -> R + Send + 'static,

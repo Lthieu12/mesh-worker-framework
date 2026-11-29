@@ -20,7 +20,15 @@ impl std::fmt::Display for WorkerList {
 }
 
 impl WorkerList {
-    /// Returns the column header corresponding to the requested format.
+    /// Returns the column header for the requested worker output format.
+    ///
+    /// # Arguments
+    ///
+    /// * `format` - Output format used for the column header.
+    ///
+    /// # Returns
+    ///
+    /// A header string for the requested output format.
     pub fn get_header(format: WorkerOutputFormat) -> String {
         match format {
             WorkerOutputFormat::Terminal => {
@@ -35,7 +43,18 @@ impl WorkerList {
         }
     }
 
-    /// Converts a worker information list into strings.
+    /// Converts the worker information list into formatted strings.
+    ///
+    /// Entries are sorted by `WorkerID` before conversion. The returned strings contain data
+    /// rows only; use `get_header()` separately to obtain the column header.
+    ///
+    /// # Arguments
+    ///
+    /// * `format` - Output format used to format the worker information rows.
+    ///
+    /// # Returns
+    ///
+    /// The formatted worker information rows, sorted by `WorkerID`.
     pub fn to_string_list(&self, format: WorkerOutputFormat) -> Vec<String> {
         let mut worker_info_list = self.worker_info_list.clone();
         worker_info_list.sort_by(|a, b| a.worker_id.cmp(&b.worker_id));

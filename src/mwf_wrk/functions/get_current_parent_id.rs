@@ -5,9 +5,18 @@ use crate::mwf_wrk::types::EntityID;
 use crate::worker_task::current_parent_id;
 
 impl MWFWrk {
-    /// Return the parent entity ID of the current worker.
+    /// Returns the parent entity ID of the worker executing the current MWF task.
     ///
-    /// Returns an error when called outside an MWF worker task.
+    /// This function can only be called from an MWF worker task.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// The current worker's parent entity ID, or `MWFError::Worker_CurrentContextUnavailable`
+    /// when called outside an MWF worker task.
     pub fn get_current_parent_id() -> Result<EntityID, MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

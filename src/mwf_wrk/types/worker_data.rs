@@ -14,6 +14,6 @@ pub(crate) struct WorkerData {
 impl WorkerData {
     /// Create a new MWF runtime instance.
     pub(crate) fn new(mwf_configuration: &MWFConfig, mwf_instance_id: MWFInstanceID) -> Self {
-        Self { worker_registry: Registry::new(mwf_instance_id), worker_default_configuration: mwf_configuration.worker_default_configuration.clone() }
+        Self { worker_registry: Registry::new(mwf_instance_id), worker_default_configuration: mwf_configuration.worker_default_config.clone() }
     }
 }

@@ -7,10 +7,17 @@ use chrono::Utc;
 use std::sync::atomic::Ordering;
 
 impl MWF {
-    /// Returns the current timestamp formatted according to RFC3339.
+    /// Returns the current timestamp formatted according to RFC 3339.
     ///
-    /// The timestamp is generated using the current MWF timestamp
-    /// configuration (local time or UTC).
+    /// The timestamp uses the format configured in `MWFConfig` (local time or UTC).
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// The current timestamp as an RFC 3339 string.
     pub fn get_timestamp_rfc3339() -> String {
         match MWF_TIMESTAMP_FORMAT.load(Ordering::Relaxed) {
             x if x == TimestampFormat::LocalTime as u8 => Local::now().to_rfc3339_opts(SecondsFormat::Millis, false),

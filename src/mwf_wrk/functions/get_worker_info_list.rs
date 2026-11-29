@@ -4,19 +4,17 @@ use crate::mwf::MWFError;
 use crate::mwf_wrk::types::WorkerList;
 
 impl MWFWrk {
-    /// Retrieve information about all workers currently
-    /// registered in MWF.
+    /// Returns a snapshot of the information for all workers currently known to MWF.
     ///
-    /// The returned list contains a snapshot of the Registry
-    /// state at the time of the call.
+    /// This information is intended for runtime inspection, monitoring, and user interfaces.
     ///
-    /// This function is primarily intended for:
-    /// - Debug tools.
-    /// - Monitoring interfaces.
-    /// - Runtime inspection.
+    /// # Arguments
     ///
-    /// Returns Framework_NotInitialized if MWF has not
-    /// been initialized through MWF::init().
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// A [`WorkerList`] snapshot, or an `MWFError` if MWF is not initialized.
     pub fn get_worker_info_list() -> Result<WorkerList, MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         let mwf_wrk_data_guard = MWF::validate_api_context()?;

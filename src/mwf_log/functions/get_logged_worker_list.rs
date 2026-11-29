@@ -6,10 +6,17 @@ use crate::mwf::MWFPanic;
 use crate::mwf_wrk::types::WorkerID;
 
 impl MWFLog {
-    /// Retrieve the currently selected worker list.
+    /// Returns the worker IDs currently selected for logging.
     ///
-    /// Returns Framework_NotInitialized if MWF has not
-    /// been initialized through MWF::init().
+    /// The selection is used when the logging mode is `LogMode::LogSelected`.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// A copy of the selected worker IDs, or an `MWFError` if MWF is not initialized.
     pub fn get_logged_worker_list() -> Result<Vec<WorkerID>, MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

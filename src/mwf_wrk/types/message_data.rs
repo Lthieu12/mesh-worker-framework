@@ -28,10 +28,16 @@ pub struct MessageData {
 impl MessageData {
     /// Creates a new `MessageData` by cloning the provided value.
     ///
-    /// The stored value can be recovered later using [`into()`](Self::into).
+    /// The stored value can later be recovered with `into()`. If the value is an `Arc<T>`, only
+    /// the `Arc` handle is cloned, allowing the underlying data to be shared.
     ///
-    /// If the provided value is an `Arc<T>`, only the `Arc` handle is cloned,
-    /// allowing the underlying data to be shared.
+    /// # Arguments
+    ///
+    /// * `value` - Value to clone and store in `MessageData`.
+    ///
+    /// # Returns
+    ///
+    /// A `MessageData` containing a clone of the supplied value.
     pub fn new<T>(value: &T) -> Self
     where
         T: Clone + Send + Sync + 'static,
@@ -39,7 +45,15 @@ impl MessageData {
         Self { value: Box::new(value.clone()), type_name: std::any::type_name::<T>() }
     }
 
-    /// Returns whether the stored value has exactly the type `T`.
+    /// Returns whether the stored value has exactly the requested concrete type `T`.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// `true` if the stored value has exactly type `T`; otherwise, `false`.
     pub fn is<T>(&self) -> bool
     where
         T: Send + Sync + 'static,
@@ -48,14 +62,30 @@ impl MessageData {
     }
 
     /// Returns the fully qualified Rust type name of the stored value.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// The fully qualified Rust type name of the stored value.
     pub fn type_name(&self) -> &'static str {
         self.type_name
     }
 
     /// Consumes this `MessageData` and returns the stored value as type `T`.
     ///
-    /// Returns [`MWFError::Message_DataTypeMismatch`] if the stored value
-    /// does not have the requested type.
+    /// If the stored value has a different concrete type, `MWFError::Message_DataTypeMismatch`
+    /// is returned.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// The stored value as type `T`, or `MWFError::Message_DataTypeMismatch` if the concrete type differs.
     pub fn into<T>(self) -> Result<T, MWFError>
     where
         T: Send + Sync + 'static,

@@ -15,7 +15,7 @@ impl MWFWrk {
     /// Creates and registers a worker instance using the provided configuration.
     ///
     /// The worker's communication channels are created with the capacities specified
-    /// in `WorkerConfiguration`.
+    /// in `WorkerConfig`.
     ///
     /// # Arguments
     ///

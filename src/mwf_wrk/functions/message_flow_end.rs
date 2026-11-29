@@ -7,21 +7,24 @@ use crate::worker_task::current_message_inheritance_context;
 use crate::worker_task::current_worker_id;
 
 impl MWFWrk {
-    /// Complete the MessageFlow associated with the currently processed message.
+    /// Completes the MessageFlow associated with the message currently being processed.
     ///
-    /// The supplied result represents the outcome of the application-level processing
-    /// and is forwarded to the caller waiting with WaitThisMessageFlow.
+    /// The supplied result is forwarded to the caller waiting with `MessageWaitMode::WaitThisMessageFlow`.
+    /// MessageFlow completion is explicit: returning an error from `on_message()` does not
+    /// complete the flow automatically. The worker must call this function when its application
+    /// processing finishes, including when that processing fails.
     ///
-    /// MessageFlow completion is explicit. Returning an error from on_message() does not
-    /// automatically complete the flow. The worker must call this function when its
-    /// application-level processing is finished, including when that processing fails.
+    /// If the caller has already timed out after the message was admitted, the MessageFlow remains
+    /// active until this function is called or the worker task terminates.
     ///
-    /// If the caller has already timed out after the message was accepted, the MessageFlow
-    /// remains active until this function is called or the WorkerTask terminates.
+    /// # Arguments
     ///
-    /// Returns:
-    /// - Worker_CurrentContextUnavailable if called outside an MWF worker task.
-    /// - MessageFlow_NotActive if the current message has no active flow.
+    /// * `message_flow_result` - Result of the application-level processing associated with the current MessageFlow.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the current MessageFlow is completed, or an `MWFError` if there is no current
+    /// worker context or active MessageFlow.
     pub fn message_flow_end(message_flow_result: Result<(), WorkerError>) -> Result<(), MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

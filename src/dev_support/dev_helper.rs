@@ -14,12 +14,30 @@ use crate::mwf_log::{LogAction, LogEvent, LogList, LogStatus};
 use crate::mwf_wrk::types::{EntityID, WorkerID};
 use crate::mwf_wrk::types::{MessageID, MessageInstanceID};
 
+/// Prints the current worker list to the terminal.
+///
+/// # Arguments
+///
+/// None.
+///
+/// # Returns
+///
+/// Nothing. The worker list is written to standard output.
 #[allow(dead_code)]
 pub fn print_worker_list() {
     let worker_list = MWFWrk::get_worker_info_list().unwrap();
     println!("{worker_list}");
 }
 
+/// Waits for and prints the next available log list to the terminal.
+///
+/// # Arguments
+///
+/// None.
+///
+/// # Returns
+///
+/// Nothing. The log list is written to standard output when available.
 #[allow(dead_code)]
 pub async fn print_log_list() {
     let log_list = MWFLog::wait_log(None).await.unwrap();
@@ -28,6 +46,15 @@ pub async fn print_log_list() {
     }
 }
 
+/// Waits for and prints the next available error list to the terminal.
+///
+/// # Arguments
+///
+/// None.
+///
+/// # Returns
+///
+/// Nothing. The error list is written to standard output when available.
 #[allow(dead_code)]
 pub async fn print_error_list() {
     let error_list = MWFErr::wait_error(None).await.unwrap();
@@ -50,6 +77,15 @@ pub struct ReceiveMessageLog<'a> {
 /// Returns all ReceiveMessage log events received by a worker.
 ///
 /// The returned events preserve the original chronological order.
+///
+/// # Arguments
+///
+/// * `log_list` - Log events to search.
+/// * `worker_id` - Identifier of the worker whose received messages are selected.
+///
+/// # Returns
+///
+/// The matching received-message log events in chronological order.
 #[allow(dead_code)]
 pub fn filter_messages<'a>(log_list: &'a LogList, worker_id: &WorkerID) -> Vec<ReceiveMessageLog<'a>> {
     let mut receive_messages = Vec::new();

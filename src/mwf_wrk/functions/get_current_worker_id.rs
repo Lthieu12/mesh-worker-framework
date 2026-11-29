@@ -5,9 +5,17 @@ use crate::mwf_wrk::types::WorkerID;
 use crate::worker_task::current_worker_id;
 
 impl MWFWrk {
-    /// Return the ID of the worker executing the current MWF task.
+    /// Returns the ID of the worker executing the current MWF task.
     ///
-    /// Returns an error when called outside an MWF worker task.
+    /// This function can only be called from an MWF worker task.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// The current worker ID, or `MWFError::Worker_CurrentContextUnavailable` when called outside an MWF worker task.
     pub fn get_current_worker_id() -> Result<WorkerID, MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

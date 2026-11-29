@@ -10,15 +10,28 @@ use crate::mwf_wrk::types::WorkerID;
 use crate::mwf_wrk::types::WorkerMessage;
 
 impl MWFWrk {
-    /// Send a unique message to a worker.
+    /// Sends a unique message to a worker through its normal command channel.
     ///
-    /// At most one unique message with the same MessageID
-    /// is retained in the worker's pending command queue.
+    /// At most one unique message with the same `MessageID` is retained in the worker's pending
+    /// command queue. Sending another unique message with that ID replaces the pending message
+    /// while preserving its FIFO position.
     ///
-    /// Sending a new unique message replaces the pending one while
-    /// preserving its FIFO position.
+    /// `message_id` may be any type that implements `Into<MessageID> + Clone`.
+    /// Message admission waits up to the receiver's configured
+    /// `channel_reservation_timeout_ms` for sufficient channel capacity. If the reservation times
+    /// out, the message is not admitted and `MWFError::Worker_ChannelReservationTimeout` is returned.
     ///
-    /// `message_id` may be any type implementing `Into<MessageID>`.
+    /// # Arguments
+    ///
+    /// * `sender_id` - Entity sending the message.
+    /// * `receiver_id` - Worker receiving the message.
+    /// * `message_id` - Identifier describing the message purpose.
+    /// * `message_data` - Application-defined data carried by the message or messages.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the unique message is admitted, or an `MWFError` if the sender, message, or
+    /// receiver is invalid, the worker is unavailable, or the reservation times out.
     pub async fn send_unique_message<TMessageID, TMessageData>(sender_id: &EntityID, receiver_id: &WorkerID, message_id: &TMessageID, message_data: &TMessageData) -> Result<(), MWFError>
     where
         TMessageID: Into<MessageID> + Clone,

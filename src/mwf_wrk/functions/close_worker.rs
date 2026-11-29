@@ -50,24 +50,30 @@ impl Drop for WorkerCloseStateGuard {
 }
 
 impl MWFWrk {
-    /// Request worker shutdown.
+    /// Requests closure of an initialized worker.
     ///
-    /// The worker state is changed to `Closing` before waiting for channel capacity.
-    /// If the Close command cannot be queued, the worker state is restored to `Initialized`.
+    /// The worker state changes to `Closing` before MWF waits for capacity in its normal command
+    /// channel. The worker's configured `channel_reservation_timeout_ms` limits this wait.
     ///
-    /// This function only queues the Close command and does not wait for `on_close()`
-    /// completion.
+    /// The Close command is queued in the normal command channel, after commands that were
+    /// already admitted. The worker processes those commands before calling `on_close()`.
     ///
+    /// This function only queues the Close command; it does not wait for `on_close()` to finish.
     /// A worker cannot call this function to close itself.
+    ///
+    /// If channel capacity cannot be reserved within the configured timeout, the worker state is
+    /// restored to `Initialized` and an error is returned. If this future is cancelled before
+    /// the Close command is queued, the worker state is also restored to `Initialized`.
     ///
     /// # Arguments
     ///
     /// * `worker_id` - Identifier of the worker to close.
-    /// * `close_data` - Application-defined data passed to the worker's `on_close()` method.
+    /// * `close_data` - Application-defined data passed to the worker's `on_close()` callback.
     ///
     /// # Returns
     ///
-    /// `Ok(())` if the Close command is successfully queued, or an error if the operation fails.
+    /// `Ok(())` if the Close command is queued, or an `MWFError` if the worker cannot be closed or
+    /// channel capacity cannot be reserved before the configured timeout.
     pub async fn close_worker<TCloseData>(worker_id: &WorkerID, close_data: &TCloseData) -> Result<(), MWFError>
     where
         TCloseData: Clone + Send + Sync + 'static,

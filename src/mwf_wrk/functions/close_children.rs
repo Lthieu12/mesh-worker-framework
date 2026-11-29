@@ -3,19 +3,27 @@ use crate::mwf::MWFError;
 use crate::mwf_wrk::types::EntityID;
 
 impl MWFWrk {
-    /// Request closure of all child workers of an entity.
+    /// Requests closure of the direct child workers of an entity.
     ///
-    /// A Close command is queued for each worker sequentially, with its corresponding closing data.
+    /// The child list is obtained when this function starts; children created afterwards are not
+    /// included. A Close command is queued for each child sequentially, with the corresponding
+    /// closing data. Each worker enters `Closing` before MWF waits for channel capacity. The
+    /// worker's configured channel reservation timeout applies to each request.
     ///
-    /// The state of each worker is immediately changed to Closing.
-    /// This function does not wait for `on_close()` completion.
+    /// This function only queues the Close commands; it does not wait for `on_close()` to finish.
+    /// If a request fails, processing stops. Previously queued Close commands remain in effect,
+    /// and children not yet processed are left unchanged. If a Close command cannot be queued,
+    /// that worker's state is restored to `Initialized`.
     ///
-    /// Returns an error if the number of child worker IDs does not match the number of closing data entries.
-    /// Returns an error if one of the workers cannot be closed.
-    /// If an error occurs, processing stops. Workers whose Close command was successfully queued
-    /// before the error may already be in the Closing state. Subsequent workers are not processed.
+    /// # Arguments
     ///
-    /// This function cannot be called by a worker to close itself.
+    /// * `entity_id` - Entity whose direct child workers are requested to close.
+    /// * `close_data` - Closing data for each child, in the same order as the child IDs.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if all child Close commands are queued, or an `MWFError` if the data count is
+    /// incorrect or a child cannot be closed. Processing stops at the first error.
     pub async fn close_children<TCloseData>(entity_id: &EntityID, close_data: &[TCloseData]) -> Result<(), MWFError>
     where
         TCloseData: Clone + Send + Sync + 'static,

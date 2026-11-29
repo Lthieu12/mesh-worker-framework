@@ -10,24 +10,22 @@ use crate::mwf_wrk::types::WorkerState;
 use crate::worker_task::current_worker_id;
 
 impl MWFWrk {
-    /// Request worker initialization.
+    /// Requests initialization of a worker.
     ///
-    /// The worker state is changed to `Initializing` when the Init command is admitted
-    /// into its communication channel.
-    ///
-    /// This function only queues the Init command and does not wait for `on_init()`
-    /// completion.
+    /// The worker state changes to `Initializing` when the Init command is admitted to its
+    /// normal command channel. This function only queues the command; it does not wait for
+    /// `on_init()` to finish.
     ///
     /// A worker cannot call this function to initialize itself.
     ///
     /// # Arguments
     ///
     /// * `worker_id` - Identifier of the worker to initialize.
-    /// * `init_data` - Application-defined data passed to the worker's `on_init()` method.
+    /// * `init_data` - Application-defined data passed to the worker's `on_init()` callback.
     ///
     /// # Returns
     ///
-    /// `Ok(())` if the Init command is successfully queued, or an error if the operation fails.
+    /// `Ok(())` if the Init command is queued, or an `MWFError` if the worker cannot be initialized.
     pub async fn init_worker<TInitData>(worker_id: &WorkerID, init_data: &TInitData) -> Result<(), MWFError>
     where
         TInitData: Clone + Send + Sync + 'static,

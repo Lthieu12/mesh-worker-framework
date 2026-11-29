@@ -26,17 +26,44 @@ impl std::fmt::Display for EntityID {
 }
 
 impl EntityID {
-    /// Creates a worker entity.
+    /// Creates an entity identifier for an MWF worker.
+    ///
+    /// # Arguments
+    ///
+    /// * `worker_id` - Worker identifier to wrap in an entity identifier.
+    ///
+    /// # Returns
+    ///
+    /// An [`EntityID`] representing the supplied worker.
     pub fn new_worker(worker_id: WorkerID) -> Self {
         Self::Worker(worker_id)
     }
 
-    /// Creates an external entity.
+    /// Creates an entity identifier for an external entity.
+    ///
+    /// # Arguments
+    ///
+    /// * `external_id` - String-like value used as the external entity identifier.
+    ///
+    /// # Returns
+    ///
+    /// An [`EntityID`] representing the supplied external entity.
     pub fn new_external(external_id: impl Into<ExternalID>) -> Self {
         Self::External(external_id.into())
     }
 
-    /// Returns true if the identifier is valid.
+    /// Returns whether this entity identifier is valid.
+    ///
+    /// Worker entity identifiers are accepted. External entity identifiers must contain at least
+    /// one non-whitespace character and must not contain line breaks.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// `true` if this entity identifier is valid; otherwise, `false`.
     pub fn is_valid(&self) -> bool {
         match self {
             Self::Worker(_) => true,
@@ -44,10 +71,18 @@ impl EntityID {
         }
     }
 
-    /// Returns a shortened human-readable representation of the entity.
+    /// Returns a shortened human-readable representation of this entity identifier.
     ///
-    /// Worker entities preserve the worker counter whenever possible.
-    /// External entities are truncated at the end.
+    /// Worker identifiers preserve their generated worker counter whenever possible. External
+    /// identifiers are truncated at the end.
+    ///
+    /// # Arguments
+    ///
+    /// * `max_len` - Maximum requested length of the shortened string.
+    ///
+    /// # Returns
+    ///
+    /// A shortened string representation of this entity identifier.
     pub fn to_short_string(&self, max_len: usize) -> String {
         match self {
             EntityID::Worker(worker_id) => worker_id.to_short_string(max_len),

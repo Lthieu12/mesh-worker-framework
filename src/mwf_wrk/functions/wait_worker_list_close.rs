@@ -9,24 +9,25 @@ use crate::mwf_wrk::types::WorkerState;
 use crate::worker_task::current_worker_id;
 
 impl MWFWrk {
-    /// Wait until all workers in the list are no longer registered in MWF.
+    /// Waits until all specified workers are no longer registered with MWF.
     ///
-    /// Duplicate WorkerIDs are ignored.
+    /// Duplicate worker IDs are ignored. A normally closed worker completes its lifecycle,
+    /// including `on_close()`, before it is removed. An aborted worker is removed without waiting
+    /// for its task to terminate; code blocked in synchronous operations or native DLL calls may
+    /// continue running.
     ///
-    /// During a normal shutdown, a worker completes its lifecycle, including on_close(),
-    /// before being removed from the Registry.
-    ///
-    /// When aborted, a worker is removed from the Registry without waiting for its Tokio
-    /// task to terminate. Tasks blocked in synchronous code or native DLL calls may
-    /// continue executing.
-    ///
-    /// Returns Worker_CloseFailed if a worker failed during on_close().
-    ///
-    /// timeout_ms:
-    /// - None => wait indefinitely.
-    /// - Some(value) => return Operation_Timeout if the delay expires.
-    ///
+    /// If any worker's `on_close()` callback fails, `MWFError::Worker_CloseFailed` is returned.
     /// A worker cannot wait for its own closure.
+    ///
+    /// # Arguments
+    ///
+    /// * `worker_ids` - Worker identifiers whose closure is being awaited. Duplicate IDs are ignored.
+    /// * `timeout_ms` - Optional timeout in milliseconds. `None` waits without an operation-level timeout.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` when all workers are no longer registered, or an `MWFError` if closure fails,
+    /// the current worker is included in the list, or the optional timeout expires.
     pub async fn wait_worker_list_close(worker_ids: &[WorkerID], timeout_ms: Option<u64>) -> Result<(), MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

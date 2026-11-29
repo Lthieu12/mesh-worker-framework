@@ -4,17 +4,16 @@ use std::path::PathBuf;
 
 /// Configuration options for the MWF framework.
 ///
-/// Worker-specific default parameters are grouped in
-/// [`WorkerDefaultConfiguration`].
+/// Default worker parameters are grouped in [`WorkerDefaultConfig`].
 ///
 /// It is recommended to use `..Default::default()` when creating a
-/// configuration to ensure compatibility with future configuration fields.
+/// configuration so that newly added fields receive their default values.
 ///
 /// # Example
 ///
 /// ```rust,ignore
-/// let configuration = MWFConfiguration {
-///     worker_default_configuration: WorkerDefaultConfiguration {
+/// let config = MWFConfig {
+///     worker_default_configuration: WorkerDefaultConfig {
 ///         normal_channel_capacity: 100,
 ///         ..Default::default()
 ///     },
@@ -42,7 +41,7 @@ pub struct MWFConfig {
     pub log_file_max_size_bytes: u64,
 
     /// Default configuration applied to workers.
-    pub worker_default_configuration: WorkerDefaultConfig,
+    pub worker_default_config: WorkerDefaultConfig,
 }
 
 impl Default for MWFConfig {
@@ -52,6 +51,6 @@ impl Default for MWFConfig {
 
         let log_file_max_size_bytes = 10 * 1024 * 1024;
 
-        Self { timestamp_format: LocalTime, error_event_buffer_capacity: 100, log_event_buffer_capacity: 500, log_file_path: Some(log_file_path), log_file_max_size_bytes, worker_default_configuration: WorkerDefaultConfig::default() }
+        Self { timestamp_format: LocalTime, error_event_buffer_capacity: 100, log_event_buffer_capacity: 500, log_file_path: Some(log_file_path), log_file_max_size_bytes, worker_default_config: WorkerDefaultConfig::default() }
     }
 }

@@ -9,17 +9,21 @@ use crate::mwf_wrk::types::WorkerState;
 use crate::worker_task::current_worker_id;
 
 impl MWFWrk {
-    /// Wait until all workers in the list have reached the Initialized state.
+    /// Waits until all specified workers have reached the `Initialized` state.
     ///
-    /// Duplicate WorkerIDs are ignored.
+    /// Duplicate worker IDs are ignored. If any worker's `on_init()` callback fails,
+    /// `MWFError::Worker_InitializationFailed` is returned. A worker cannot wait for its own
+    /// initialization.
     ///
-    /// Returns Worker_InitializationFailed if any worker failed during initialization.
+    /// # Arguments
     ///
-    /// timeout_ms:
-    /// - None => wait indefinitely.
-    /// - Some(value) => return Operation_Timeout if the delay expires.
+    /// * `worker_ids` - Worker identifiers whose initialization is being awaited. Duplicate IDs are ignored.
+    /// * `timeout_ms` - Optional timeout in milliseconds. `None` waits without an operation-level timeout.
     ///
-    /// A worker cannot wait for its own initialization.
+    /// # Returns
+    ///
+    /// `Ok(())` when all workers are initialized, or an `MWFError` if any initialization fails,
+    /// the current worker is included in the list, or the optional timeout expires.
     pub async fn wait_worker_list_init(worker_ids: &[WorkerID], timeout_ms: Option<u64>) -> Result<(), MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

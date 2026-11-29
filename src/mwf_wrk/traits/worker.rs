@@ -4,14 +4,10 @@ use crate::mwf_wrk::types::{MessageData, WorkerError, WorkerMessage, WorkerTypeI
 
 /// Interface implemented by all MWF workers.
 ///
-/// MWF creates worker instances dynamically by calling
-/// `worker::new()` on the registered worker type.
+/// Implement this trait to define a worker type, create worker instances, and handle
+/// initialization, message processing, and closure.
 ///
-/// MWF stores worker instances behind `Box<dyn Worker>`.
-///
-/// The `Self: Sized` bounds on `worker_type_id()` and `new()` are
-/// required to keep this trait object-safe. Without these bounds,
-/// `worker` could no longer be used as `dyn Worker`.
+/// MWF creates worker instances by calling `Worker::new()` on the registered worker type.
 ///
 #[async_trait]
 pub trait Worker {
@@ -23,6 +19,14 @@ pub trait Worker {
     /// types (`Self: Sized`). It is intentionally excluded from trait
     /// objects (`dyn Worker`) so that MWF can store workers behind
     /// `Box<dyn Worker>`.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// The unique identifier assigned to this worker type.
     fn worker_type_id() -> WorkerTypeID
     where
         Self: Sized;
@@ -39,18 +43,59 @@ pub trait Worker {
     ///
     /// This associated function is only available on concrete worker
     /// types (`Self: Sized`). It is intentionally excluded from trait
-    /// objects (`dyn worker`) so that MWF can store workers behind
-    /// `Box<dyn worker>`.
+    /// objects (`dyn Worker`) so that MWF can store workers behind
+    /// `Box<dyn Worker>`.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// A new worker instance in its initial state.
     fn new() -> Self
     where
         Self: Sized;
 
     /// Called once when the worker is initialized.
+    ///
+    /// If this callback returns an error, the worker enters `InitFailed` and cannot receive
+    /// application messages. Use `MWFWrk::abort_worker()` to remove the failed worker.
+    ///
+    /// # Arguments
+    ///
+    /// * `init_data` - Application-defined data supplied to `MWFWrk::init_worker()` or a list initialization function.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if initialization succeeds, or a `WorkerError` if initialization fails.
     async fn on_init(&mut self, init_data: MessageData) -> Result<(), WorkerError>;
 
-    /// Called when a message is received by the worker.
+    /// Called whenever the worker receives an application message.
+    ///
+    /// Messages are processed sequentially. If this callback returns an error, MWF records
+    /// the error and continues processing subsequent messages.
+    ///
+    /// # Arguments
+    ///
+    /// * `message` - Message received by the worker.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if message processing succeeds, or a `WorkerError` if processing fails.
     async fn on_message(&mut self, message: WorkerMessage) -> Result<(), WorkerError>;
 
-    /// Called once before the worker is closed.
+    /// Called once when the worker processes its Close command.
+    ///
+    /// If this callback returns an error, the worker enters `CloseFailed` and remains present
+    /// in MWF. Use `MWFWrk::abort_worker()` to remove the failed worker.
+    ///
+    /// # Arguments
+    ///
+    /// * `close_data` - Application-defined data supplied to `MWFWrk::close_worker()` or a list closure function.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if closure succeeds, or a `WorkerError` if closure fails.
     async fn on_close(&mut self, close_data: MessageData) -> Result<(), WorkerError>;
 }

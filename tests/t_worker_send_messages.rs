@@ -456,7 +456,7 @@ async fn test_send_messages_concurrent_with_individual_messages() {
 async fn test_send_messages_waits_for_full_batch_capacity() {
     const CHANNEL_CAPACITY: usize = 2;
 
-    let configuration = MWFConfig { worker_default_configuration: WorkerDefaultConfig { normal_channel_capacity: CHANNEL_CAPACITY, priority_channel_capacity: CHANNEL_CAPACITY, ..Default::default() }, log_file_path: None, ..Default::default() };
+    let configuration = MWFConfig { worker_default_config: WorkerDefaultConfig { normal_channel_capacity: CHANNEL_CAPACITY, priority_channel_capacity: CHANNEL_CAPACITY, ..Default::default() }, log_file_path: None, ..Default::default() };
 
     MWF::init_with_config(configuration).unwrap();
     MWF::register_worker_type::<MessageBatchTestWorker>().unwrap();
@@ -612,7 +612,7 @@ async fn test_send_messages_waits_for_full_batch_capacity() {
 async fn test_send_messages_rejected_when_worker_closes_while_waiting() {
     const CHANNEL_CAPACITY: usize = 2;
 
-    let configuration = MWFConfig { worker_default_configuration: WorkerDefaultConfig { normal_channel_capacity: CHANNEL_CAPACITY, priority_channel_capacity: CHANNEL_CAPACITY, ..Default::default() }, ..Default::default() };
+    let configuration = MWFConfig { worker_default_config: WorkerDefaultConfig { normal_channel_capacity: CHANNEL_CAPACITY, priority_channel_capacity: CHANNEL_CAPACITY, ..Default::default() }, ..Default::default() };
 
     MWF::init_with_config(configuration).unwrap();
     MWF::register_worker_type::<MessageBatchTestWorker>().unwrap();
@@ -752,7 +752,7 @@ async fn test_send_messages_continues_after_callback_failure() {
 async fn test_send_messages_cancellation_releases_reserved_capacity() {
     const CHANNEL_CAPACITY: usize = 2;
 
-    let configuration = MWFConfig { worker_default_configuration: WorkerDefaultConfig { normal_channel_capacity: CHANNEL_CAPACITY, priority_channel_capacity: CHANNEL_CAPACITY, ..Default::default() }, log_file_path: None, ..Default::default() };
+    let configuration = MWFConfig { worker_default_config: WorkerDefaultConfig { normal_channel_capacity: CHANNEL_CAPACITY, priority_channel_capacity: CHANNEL_CAPACITY, ..Default::default() }, log_file_path: None, ..Default::default() };
 
     MWF::init_with_config(configuration).unwrap();
     MWF::register_worker_type::<MessageBatchTestWorker>().unwrap();

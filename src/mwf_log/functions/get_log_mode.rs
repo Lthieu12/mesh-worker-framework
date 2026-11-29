@@ -8,10 +8,15 @@ use crate::mwf::MWFPanic;
 use std::sync::atomic::Ordering;
 
 impl MWFLog {
-    /// Retrieve the current MWF logging mode.
+    /// Returns the current MWF logging mode.
     ///
-    /// Returns Framework_NotInitialized if MWF has not
-    /// been initialized through MWF::init().
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// The current [`LogMode`], or an `MWFError` if MWF is not initialized.
     pub fn get_log_mode() -> Result<LogMode, MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

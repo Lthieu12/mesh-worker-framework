@@ -3,13 +3,18 @@ use crate::MWF;
 use crate::mwf::MWFError;
 
 impl MWFErr {
-    /// Enables or disables MWF terminal error logging.
+    /// Enables or disables terminal error logging.
     ///
-    /// When enabled, MWF starts a background task that waits for new error events
-    /// and prints them to the terminal.
+    /// When enabled, MWF starts a background task that prints new error events to the terminal.
+    /// When disabled, the task is stopped and awaited after printing any remaining events.
     ///
-    /// When disabled, the terminal error logging task is requested to stop, prints any
-    /// remaining error events, and is awaited until it has fully terminated.
+    /// # Arguments
+    ///
+    /// * `enabled` - Whether terminal error logging is enabled.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the operation succeeds, or an `MWFError` if it fails.
     pub async fn set_error_terminal_enabled(enabled: bool) -> Result<(), MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

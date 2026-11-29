@@ -3,19 +3,28 @@ use crate::mwf::MWFError;
 use crate::mwf_wrk::types::WorkerID;
 
 impl MWFWrk {
-    /// Request workers initialization.
+    /// Requests initialization of multiple workers in the order provided.
     ///
-    /// Each worker is initialized sequentially by queuing an Init command
-    /// with its corresponding initializing data.
+    /// Init commands are queued sequentially with the corresponding initialization data. Each
+    /// worker enters `Initializing` when its Init command is admitted to its normal command channel.
+    /// This function does not wait for `on_init()` to finish.
     ///
-    /// The worker state is immediately changed to Initializing.
-    /// This function does not wait for `on_init()` completion.
+    /// If an error occurs, processing stops. Previously queued Init commands remain in effect,
+    /// and workers not yet processed are left unchanged.
     ///
-    /// Returns an error if the number of worker IDs does not match the number of initializing data entries.
-    /// Returns an error if one of the workers cannot be initialized.
-    /// Workers processed before the error may already have received their Init command.
+    /// Worker IDs are not deduplicated. If an ID occurs more than once, the first occurrence may
+    /// queue the Init command; a later occurrence then fails because the worker is no longer in
+    /// the `Created` state.
     ///
-    /// This function cannot be called by a worker to initialize itself.
+    /// # Arguments
+    ///
+    /// * `worker_ids` - Worker identifiers to initialize, in the supplied order.
+    /// * `init_data` - Initialization data for each worker, in the same order as `worker_ids`.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if all Init commands are queued, or an `MWFError` when a worker cannot be
+    /// initialized. Processing stops at the first error.
     pub async fn init_worker_list<TInitData>(worker_ids: &[WorkerID], init_data: &[TInitData]) -> Result<(), MWFError>
     where
         TInitData: Clone + Send + Sync + 'static,

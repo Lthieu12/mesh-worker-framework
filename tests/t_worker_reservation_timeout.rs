@@ -21,7 +21,7 @@ const TEST_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Initialization data for the reservation timeout test worker.
 #[derive(Clone)]
-struct ReservationTimeoutWorkerConfiguration {
+struct ReservationTimeoutWorkerConfig {
     blocker_started_sender: mpsc::UnboundedSender<()>,
     blocker_release: Arc<Semaphore>,
     received_message_sender: mpsc::UnboundedSender<String>,
@@ -29,7 +29,7 @@ struct ReservationTimeoutWorkerConfiguration {
 
 /// Worker used to block message processing while its channels are filled.
 struct ReservationTimeoutTestWorker {
-    configuration: Option<ReservationTimeoutWorkerConfiguration>,
+    configuration: Option<ReservationTimeoutWorkerConfig>,
 }
 
 #[async_trait]
@@ -43,7 +43,7 @@ impl Worker for ReservationTimeoutTestWorker {
     }
 
     async fn on_init(&mut self, init_data: MessageData) -> Result<(), WorkerError> {
-        self.configuration = Some(init_data.into::<ReservationTimeoutWorkerConfiguration>()?);
+        self.configuration = Some(init_data.into::<ReservationTimeoutWorkerConfig>()?);
         Ok(())
     }
 
@@ -94,7 +94,7 @@ async fn create_test_worker(normal_channel_capacity: usize, priority_channel_cap
     let parent_id = EntityID::new_external("MAIN");
     let worker_id = MWFWrk::spawn_worker_with_config(&ReservationTimeoutTestWorker::worker_type_id(), &parent_id, &worker_configuration).unwrap();
 
-    let init_data = ReservationTimeoutWorkerConfiguration { blocker_started_sender, blocker_release: blocker_release.clone(), received_message_sender };
+    let init_data = ReservationTimeoutWorkerConfig { blocker_started_sender, blocker_release: blocker_release.clone(), received_message_sender };
 
     MWFWrk::init_worker(&worker_id, &init_data).await.unwrap();
     MWFWrk::wait_worker_init(&worker_id, Some(TEST_TIMEOUT.as_millis() as u64)).await.unwrap();

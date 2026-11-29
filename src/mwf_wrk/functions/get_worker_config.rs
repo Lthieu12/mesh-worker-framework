@@ -6,15 +6,19 @@ use crate::mwf::MWFPanic;
 use crate::mwf_wrk::types::{WorkerConfig, WorkerID};
 
 impl MWFWrk {
-    /// Retrieves the configuration associated with a worker.
+    /// Returns a copy of the configuration associated with a worker.
+    ///
+    /// The returned [`WorkerConfig`] contains the channel capacities and channel reservation
+    /// timeout used by that worker.
     ///
     /// # Arguments
     ///
-    /// * `worker_id` - Identifier of the worker.
+    /// * `worker_id` - Identifier of the worker whose configuration is requested.
     ///
     /// # Returns
     ///
-    /// The worker configuration, or an error if the worker is not registered.
+    /// A copy of the worker's [`WorkerConfig`], or an `MWFError` if MWF is not initialized or the
+    /// worker is not known to MWF.
     pub fn get_worker_config(worker_id: &WorkerID) -> Result<WorkerConfig, MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

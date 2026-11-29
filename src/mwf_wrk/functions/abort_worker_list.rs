@@ -12,28 +12,31 @@ use crate::mwf_wrk::types::WorkerID;
 use std::time::Instant;
 
 impl MWFWrk {
-    /// Aborts a list of workers.
+    /// Aborts the specified workers.
     ///
-    /// Duplicate WorkerIDs are ignored; each unique worker is processed once.
+    /// Duplicate worker IDs are ignored; each unique worker is processed once.
     ///
-    /// This is a best-effort operation intended as a last resort when workers cannot be closed
-    /// normally. It requests immediate task cancellation through Tokio and removes the workers
-    /// from the Registry.
-    ///
-    /// It does not wait for task termination. Tasks blocked in synchronous code or native DLL
-    /// calls may continue executing. MWF-managed resources are cleaned up as far as possible,
-    /// but resources owned by code that remains blocked cannot be guaranteed to be released.
-    ///
-    /// Each registered worker is expected to have an associated JoinHandle. A missing handle
-    /// is an internal invariant violation and causes a panic.
+    /// Aborting requests cancellation of each worker task and removes the worker from MWF
+    /// without waiting for the task to terminate. A task blocked in synchronous code or a native
+    /// DLL call may continue executing, and resources owned by code that remains blocked may not
+    /// be released.
     ///
     /// Errors encountered while processing the list do not prevent the remaining workers from
-    /// being processed. The first encountered error is returned after all workers have been
-    /// processed. Abort events are also recorded in MWFLog when logging is enabled.
+    /// being processed. The first encountered error is returned after all requested workers have
+    /// been processed.
     ///
-    /// If an aborted worker continues executing after MWF has been reinitialized, it may still
-    /// emit log and error events into the current MWF instance. These events retain the original
-    /// WorkerID, including the MWF instance ID, so their origin remains identifiable.
+    /// A worker that continues executing after MWF is reinitialized may still emit log or error
+    /// events into the new MWF instance. Its original worker ID remains available to identify
+    /// the source of those events.
+    ///
+    /// # Arguments
+    ///
+    /// * `worker_ids` - Worker identifiers to abort. Duplicate IDs are ignored.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if all requested workers are processed without an error. Otherwise, the first
+    /// encountered `MWFError` is returned after the remaining workers have also been processed.
     pub fn abort_worker_list(worker_ids: &[WorkerID]) -> Result<(), MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

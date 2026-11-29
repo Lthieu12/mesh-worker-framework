@@ -8,15 +8,17 @@ use crate::mwf_wrk::types::WorkerID;
 impl MWFWrk {
     /// Returns the fully qualified Rust type path associated with a worker.
     ///
-    /// This function is intended for diagnostics and debugging. It can help
-    /// locate the worker implementation in the application's source code.
+    /// This value can be useful for diagnostics and debugging, for example when locating the
+    /// worker implementation in the application's source code.
     ///
-    /// The returned path is an implementation detail and should not be used
-    /// for application logic.
+    /// # Arguments
     ///
-    /// Returns:
-    /// - Framework_NotInitialized if MWF has not been initialized.
-    /// - Worker_NotFound if the worker does not exist.
+    /// * `worker_id` - Identifier of the worker whose Rust type path is requested.
+    ///
+    /// # Returns
+    ///
+    /// The fully qualified Rust type path, or an `MWFError` if MWF is not initialized or the worker
+    /// or its type is not known to MWF.
     pub fn get_worker_type_rust_path(worker_id: &WorkerID) -> Result<&'static str, MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         let mwf_wrk_data_guard = MWF::validate_api_context()?;

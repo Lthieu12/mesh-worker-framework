@@ -4,17 +4,19 @@ use crate::mwf::MWFError;
 use crate::mwf_wrk::types::EntityID;
 
 impl MWFErr {
-    /// Record a new application error event.
+    /// Records an application-defined error event in MWFErr.
     ///
-    /// This function allows application code to report
-    /// custom errors through the MWFErr infrastructure.
+    /// The error is associated with the supplied source entity and becomes available through
+    /// `MWFErr::wait_error()` and the error list APIs.
     ///
-    /// MWF internal errors are recorded through a dedicated
-    /// internal API that automatically enriches the error
-    /// context.
+    /// # Arguments
     ///
-    /// Error events are stored in a circular buffer and
-    /// notify all MWFErr waiters.
+    /// * `error_source` - Entity associated with the error event.
+    /// * `error` - Application error to record.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if the operation succeeds, or an `MWFError` if it fails.
     pub fn add_error(error_source: &EntityID, error: &anyhow::Error) -> Result<(), MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

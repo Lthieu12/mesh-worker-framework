@@ -6,10 +6,19 @@ use crate::mwf::MWFPanic;
 use std::path::PathBuf;
 
 impl MWFLog {
-    /// Returns the current file logging status and configured file path.
+    /// Returns whether file logging is enabled and the configured log file path.
     ///
-    /// Returns Framework_NotInitialized if MWF has not
-    /// been initialized through MWF::init().
+    /// The returned tuple contains the enabled state followed by the configured path. The
+    /// path may be `None` when file logging was not configured.
+    ///
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// A tuple containing the file-logging enabled state and configured path, or an `MWFError`
+    /// if MWF is not initialized.
     pub fn get_log_file_status() -> Result<(bool, Option<PathBuf>), MWFError> {
         // Ensure MWF is initialized and the current worker is still registered, when called from a worker context.
         drop(MWF::validate_api_context()?);

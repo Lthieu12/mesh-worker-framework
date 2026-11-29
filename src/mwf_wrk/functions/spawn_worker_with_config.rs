@@ -6,20 +6,21 @@ use crate::mwf::MWFPanic;
 use crate::mwf_wrk::types::{EntityID, WorkerConfig, WorkerID, WorkerTypeID};
 
 impl MWFWrk {
-    /// Spawns a worker using the provided configuration.
+    /// Spawns a worker using the supplied [`WorkerConfig`].
     ///
-    /// The worker uses the channel capacities and channel reservation timeout
-    /// specified in `WorkerConfiguration`, independently of the framework defaults.
+    /// The worker uses the channel capacities and channel reservation timeout specified in the
+    /// provided configuration, independently of the framework defaults.
     ///
     /// # Arguments
     ///
-    /// * `worker_type_id` - Identifier of the registered worker type.
-    /// * `parent_id` - Identifier of the entity that spawns this worker.
-    /// * `worker_config` - Configuration applied to the new worker.
+    /// * `worker_type_id` - Identifier of the registered worker type to spawn.
+    /// * `parent_id` - Entity that will be the parent of the new worker.
+    /// * `worker_config` - Configuration to apply to the new worker.
     ///
     /// # Returns
     ///
-    /// The identifier of the newly spawned worker, or an error if the operation fails.
+    /// The ID of the newly spawned worker, or an `MWFError` if the type, parent, configuration,
+    /// or framework state is invalid.
     pub fn spawn_worker_with_config<TWorkerTypeID>(worker_type_id: &TWorkerTypeID, parent_id: &EntityID, worker_config: &WorkerConfig) -> Result<WorkerID, MWFError>
     where
         TWorkerTypeID: Into<WorkerTypeID> + Clone,

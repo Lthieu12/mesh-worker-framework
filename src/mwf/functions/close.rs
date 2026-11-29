@@ -13,17 +13,23 @@ use crate::mwf::MWFPanic;
 use crate::worker_task::current_worker_id;
 
 impl MWF {
-    /// Shutdown the MWF framework and release all resources.
+    /// Shuts down MWF and releases its resources.
     ///
-    /// All workers must be closed before calling this function.
+    /// All workers must either be closed with `MWFWrk::close_worker()` and awaited with
+    /// `MWFWrk::wait_worker_close()`, or aborted with `MWFWrk::abort_worker()`, before this
+    /// function is called.
     ///
-    /// If one or more workers are still running,
-    /// MWFError::Framework_CannotClose_WorkersStillRunning
-    /// is returned.
+    /// This function must be called from a Tokio multi-thread runtime and outside an MWF
+    /// worker task.
     ///
-    /// Use MWFWrk::close_worker() to terminate workers
-    /// gracefully, or MWFWrk::abort_worker() as a last
-    /// resort if a worker becomes unresponsive.
+    /// # Arguments
+    ///
+    /// None.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())` if MWF is shut down, or an `MWFError` if MWF is not initialized, workers remain
+    /// active, or shutdown of a logging task fails.
     pub fn close() -> Result<(), MWFError> {
         // Verify that this function is not called from an MWF worker context.
         if current_worker_id().is_some() {

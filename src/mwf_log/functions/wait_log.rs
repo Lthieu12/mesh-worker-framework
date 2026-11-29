@@ -7,27 +7,27 @@ use crate::mwf::MWFError;
 use std::sync::atomic::Ordering;
 
 impl MWFLog {
-    /// Wait until new log events are available for the current MWF instance.
+    /// Waits for new log events belonging to the current MWF instance.
     ///
-    /// If last_log_instance_id is None, all log events currently stored in the
-    /// current MWF instance are returned.
+    /// If `last_log_instance_id` is `None`, all log events currently stored in the instance
+    /// are returned. If an ID is provided, only events with a greater ID are returned.
     ///
-    /// If last_log_instance_id is provided, only events with a greater
-    /// LogInstanceID are returned.
+    /// Matching events are returned immediately. Otherwise, the function waits for a new
+    /// notification. If the MWF instance is closed while the wait is pending, the function
+    /// returns `Ok(None)` and does not switch to a later MWF instance.
     ///
-    /// If matching events are already available, they are returned immediately.
-    /// Otherwise, the function waits for the next log notification.
+    /// Log instance IDs restart for each MWF instance. After reinitializing MWF, start a new
+    /// retrieval sequence with `None` rather than reusing an ID from the previous instance.
     ///
-    /// Each wait is bound to the MWF instance in which it starts. If that
-    /// instance is closed while the wait is pending, including when MWF is
-    /// reinitialized before the wait resumes, the function returns Ok(None).
-    /// It never switches to the newly initialized instance.
+    /// # Arguments
     ///
-    /// LogInstanceID values restart for each MWF instance. After reinitializing
-    /// MWF, start a new retrieval sequence with None instead of reusing an ID
-    /// from the previous instance.
+    /// * `last_log_instance_id` - Optional ID of the last log event already retrieved. `None`
+    ///   retrieves all currently stored events.
     ///
-    /// Returns Framework_NotInitialized if called when MWF is already closed.
+    /// # Returns
+    ///
+    /// `Ok(Some(LogList))` when matching events are available, `Ok(None)` if the MWF instance
+    /// closes while waiting, or an `MWFError` if the call cannot start or fails.
     pub async fn wait_log(last_log_instance_id: Option<LogInstanceID>) -> Result<Option<LogList>, MWFError> {
         let mwf_wrk_data_guard = MWF::validate_api_context()?;
         let mwf_instance_counter = MWF_INSTANCE_COUNTER.load(Ordering::Relaxed);
