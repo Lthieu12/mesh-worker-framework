@@ -36,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - `MWFWrk::close_worker()` now restores the worker to the `Initialized` state if channel reservation times out, the channel is closed before admission, or the operation is cancelled before the Close command is queued.
   - Close commands remain ordered after commands already admitted to the normal channel.
 
+- **Send-and-wait timeout semantics**
+  - Changed the behavior of `timeout_ms` in `send_message_and_wait()` and `send_priority_message_and_wait()`.
+  - The timeout now starts after successful message admission and limits only the wait for the requested completion.
+  - Channel admission is independently limited by the receiving worker's `channel_reservation_timeout_ms`.
+  - Setting `timeout_ms` to `None` disables the completion timeout but does not disable the channel reservation timeout.
+  - A completion timeout does not cancel a message that has already been admitted. The worker continues processing it, and an active MessageFlow remains active until explicitly completed or the WorkerTask terminates.
+
 #### Breaking API changes
 
 - Renamed `MWFConfiguration` to `MWFConfig`.
@@ -61,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Channel capacity reservations are now bounded by the receiving worker's configured `channel_reservation_timeout_ms`. The default is 1,000 milliseconds.
 - Applications that previously relied on message sending waiting indefinitely for channel capacity may need to increase this timeout or handle `MWFError::Worker_ChannelReservationTimeout`.
 - The reservation timeout does not limit the execution time of worker callbacks.
+- Applications that relied on `timeout_ms` to limit the entire send-and-wait operation must account for the new behavior. Use an outer `tokio::time::timeout()` when a total operation deadline is required.
 
 ### Tests
 

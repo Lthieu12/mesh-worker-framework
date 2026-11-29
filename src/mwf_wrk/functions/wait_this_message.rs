@@ -17,17 +17,19 @@ where
 
     let (reply_sender, reply_receiver) = oneshot::channel::<Result<(), WorkerError>>();
 
-    // Submit the message and wait for the callback result.
-    let wait_future = async {
-        send_worker_command(sender_id, receiver_id, channel, WorkerCommand::MessageAndWaitCompletion { reply_sender, message: framework_message, inheritance_context: MessageInheritanceContext::default(), priority }).await?;
+    // Submit the message.
+    // Channel admission is governed by the receiver's channel reservation timeout.
+    send_worker_command(sender_id, receiver_id, channel, WorkerCommand::MessageAndWaitCompletion { reply_sender, message: framework_message, inheritance_context: MessageInheritanceContext::default(), priority }).await?;
 
+    // Wait for the callback result.
+    let wait_future = async {
         match reply_receiver.await {
             Ok(worker_result) => worker_result.map_err(MWFError::Worker_MessageError),
             Err(_) => Err(MWFError::Worker_ChannelClosed),
         }
     };
 
-    // Apply the timeout to the entire operation, including channel admission.
+    // Apply the timeout only to the wait for callback completion.
     match timeout_ms {
         Some(timeout_ms) => tokio::time::timeout(Duration::from_millis(timeout_ms), wait_future).await.map_err(|_| MWFError::Operation_Timeout)?,
         None => wait_future.await,

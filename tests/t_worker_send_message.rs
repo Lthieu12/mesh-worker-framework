@@ -30,8 +30,9 @@
 //!   - Start another priority message send and verify that it waits for channel capacity.
 //!   - Request worker shutdown while the priority send is waiting.
 //!   - Verify that the pending send returns Worker_NotInitialized after the worker enters Closing.
-//!   - Verify that send_priority_message_and_wait() times out while waiting
-//!     for channel capacity for both message completion modes.
+//!   - Verify that send_priority_message_and_wait() applies its timeout
+//!     after successful message admission for both completion modes.
+//!   - Verify that messages whose completion wait timed out are still processed.
 //!   - Verify that messages accepted before shutdown are processed before the Close command.
 //!   - Verify that the rejected message is never processed.
 //!
@@ -429,9 +430,10 @@ async fn test_send_priority_message_racing_with_worker_close() {
 
     assert_eq!(MWFWrk::get_worker_status(&worker_id).unwrap().priority_channel_size, 1);
 
-    // Verify that both wait modes apply the timeout while waiting for channel capacity.
+    // Verify that both wait modes apply the timeout after successful message admission,
+    // even when admission itself requires waiting for channel capacity.
     for wait_mode in [MessageWaitMode::WaitThisMessage, MessageWaitMode::WaitThisMessageFlow] {
-        let wait_result = tokio::time::timeout(Duration::from_millis(250), MWFWrk::send_priority_message_and_wait(&EntityID::new_external("MAIN"), &worker_id, &MESSAGE_TIMEOUT, wait_mode, &(), Some(50))).await;
+        let wait_result = tokio::time::timeout(Duration::from_millis(2_000), MWFWrk::send_priority_message_and_wait(&EntityID::new_external("MAIN"), &worker_id, &MESSAGE_TIMEOUT, wait_mode, &(), Some(50))).await;
 
         assert!(matches!(wait_result, Ok(Err(MWFError::Operation_Timeout))), "Expected Operation_Timeout for {wait_mode:?}, got: {wait_result:?}");
     }
@@ -502,9 +504,18 @@ async fn test_send_priority_message_racing_with_worker_close() {
     // The message waiting for capacity must be rejected.
     assert!(matches!(send_result, Err(MWFError::Worker_NotInitialized)), "Expected Worker_NotInitialized, got: {send_result:?}");
 
-    // Both messages accepted before closing must have been processed.
-    // The message waiting for capacity must never reach the callback.
-    assert_eq!(processed_message_ids, vec![MESSAGE_BLOCKING.to_string(), MESSAGE_QUEUED_PRIORITY.to_string()]);
+    // All messages admitted before closing must have been processed.
+    // Messages whose completion wait timed out are not cancelled.
+    // The message still waiting for channel capacity must never reach the callback.
+    assert_eq!(
+        processed_message_ids,
+        vec![
+            MESSAGE_BLOCKING.to_string(),
+            MESSAGE_QUEUED_PRIORITY.to_string(),
+            MESSAGE_TIMEOUT.to_string(),
+            MESSAGE_TIMEOUT.to_string(),
+        ]
+    );
 }
 
 // MWF uses a global runtime instance.

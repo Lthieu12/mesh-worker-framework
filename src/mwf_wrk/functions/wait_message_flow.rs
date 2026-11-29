@@ -33,20 +33,22 @@ where
 
     let framework_message = WorkerMessage::new(sender_id, receiver_id, message_id, message_instance_id, message_data);
 
-    // Submit the initial message and wait for explicit flow completion.
+    // Submit the initial message.
+    // Channel admission is governed by the receiver's channel reservation timeout.
+    send_worker_command(sender_id, receiver_id, channel, WorkerCommand::Message { message: framework_message, inheritance_context, priority, unique: false }).await?;
+
+    // Preserve the registration after successful submission.
+    flow_registration_guard.disarm();
+
+    // Wait for explicit MessageFlow completion.
     let wait_future = async {
-        send_worker_command(sender_id, receiver_id, channel, WorkerCommand::Message { message: framework_message, inheritance_context, priority, unique: false }).await?;
-
-        // Preserve the registration after successful submission.
-        flow_registration_guard.disarm();
-
         match flow_reply_receiver.await {
             Ok(worker_result) => worker_result,
             Err(_) => Err(MWFError::Worker_ChannelClosed),
         }
     };
 
-    // Apply the timeout to the entire operation, including channel admission.
+    // Apply the timeout only to the wait for MessageFlow completion.
     match timeout_ms {
         Some(timeout_ms) => tokio::time::timeout(Duration::from_millis(timeout_ms), wait_future).await.map_err(|_| MWFError::Operation_Timeout)?,
         None => wait_future.await,

@@ -18,13 +18,14 @@ impl MWFWrk {
     /// - `WaitThisMessageFlow`: explicit completion of the MessageFlow through
     ///   `message_flow_end()`.
     ///
-    /// Two independent timeouts may apply. `timeout_ms` limits the entire operation, including
-    /// message admission and waiting for the requested completion. The receiver's
-    /// `channel_reservation_timeout_ms` limits only the wait for channel capacity during admission.
-    /// If the reservation timeout expires first, `MWFError::Worker_ChannelReservationTimeout`
-    /// is returned. If `timeout_ms` expires first, `MWFError::Operation_Timeout` is returned.
-    /// Setting `timeout_ms` to `None` disables the operation-level timeout but does not disable
-    /// the channel reservation timeout.
+    /// The receiver's `channel_reservation_timeout_ms` limits the time spent
+    /// waiting for channel capacity during message admission.
+    ///
+    /// `timeout_ms` limits only the time spent waiting for the requested
+    /// completion, starting after successful message admission.
+    ///
+    /// Setting `timeout_ms` to `None` disables the completion timeout but
+    /// does not disable the channel reservation timeout.
     ///
     /// A timeout does not cancel a message that has already been accepted by the worker. For
     /// `WaitThisMessageFlow`, the MessageFlow remains active until `message_flow_end()` is called
@@ -37,8 +38,9 @@ impl MWFWrk {
     /// * `message_id` - Identifier describing the message purpose.
     /// * `wait_mode` - Completion condition that the caller waits for.
     /// * `message_data` - Application-defined data carried by the message or messages.
-    /// * `timeout_ms` - Optional timeout in milliseconds for the entire operation. `None` disables
-    ///   this operation-level timeout but does not disable the receiver channel reservation timeout.
+    /// * `timeout_ms` - Optional timeout in milliseconds for waiting for the
+    ///   requested completion, starting after successful message admission.
+    ///   `None` disables this timeout.
     ///
     /// # Returns
     ///
