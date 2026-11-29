@@ -298,10 +298,11 @@ This registration step allows MWF to associate each
 
 All messaging functions are asynchronous.
 
-MWF uses asynchronous backpressure.
-When a worker queue reaches its configured capacity, message senders are suspended asynchronously until space becomes available.
-This prevents messages from being dropped because of a full queue, while allowing the Tokio runtime to continue executing other workers.
-Backpressure is transparent to the application and never blocks a Tokio worker thread.
+MWF applies asynchronous backpressure to worker command channels.
+When sufficient channel capacity is not immediately available, message senders wait asynchronously for capacity in the target worker's command channel.
+This wait is limited by the receiving worker's `channel_reservation_timeout_ms` (1,000 milliseconds by default). If sufficient capacity is not available before the timeout expires, the send fails with `MWFError::Worker_ChannelReservationTimeout`.
+For batch sends, capacity for the entire batch is reserved atomically. If sufficient capacity for the complete batch cannot be reserved before the timeout expires, no message from the batch is admitted.
+This prevents messages from being silently dropped because of a full queue, while allowing the Tokio runtime to continue executing other workers. Waiting for channel capacity never blocks a Tokio worker thread.
 
 ### `send_message()`
 
@@ -325,7 +326,9 @@ Send a message and wait for the requested completion mode:
 * `WaitThisMessage`: wait until the target worker finishes its `on_message()` callback.
 * `WaitThisMessageFlow`: wait until the target worker explicitly completes the message flow using `message_flow_end()`.
 
-The timeout applies to the entire operation, including waiting for channel capacity and waiting for the requested completion.
+The optional `timeout_ms` limits the entire send-and-wait operation, including message admission and waiting for the requested completion. The receiving worker's `channel_reservation_timeout_ms` independently limits only the time spent waiting for sufficient channel capacity during message admission.
+
+If the channel reservation timeout expires before the message is admitted, the function returns `MWFError::Worker_ChannelReservationTimeout`. If the operation-level `timeout_ms` expires first, it returns `MWFError::Operation_Timeout`. Setting `timeout_ms` to `None` disables the operation-level timeout but does not disable the channel reservation timeout.
 
 A timeout does not cancel a message that has already been accepted by the worker. The worker continues processing it.
 

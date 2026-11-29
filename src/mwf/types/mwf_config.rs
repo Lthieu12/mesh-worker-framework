@@ -13,7 +13,7 @@ use std::path::PathBuf;
 ///
 /// ```rust,ignore
 /// let config = MWFConfig {
-///     worker_default_configuration: WorkerDefaultConfig {
+///     worker_default_config: WorkerDefaultConfig {
 ///         normal_channel_capacity: 100,
 ///         ..Default::default()
 ///     },

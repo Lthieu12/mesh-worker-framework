@@ -11,6 +11,7 @@
 //!   - Verify that rejected configurations do not partially initialize MWF.
 //!   - Verify that the minimum valid log file size of 1024 bytes is accepted.
 //!   - Verify that MWF can be initialized successfully after rejecting invalid configurations.
+//!   - Verify that zero worker channel reservation timeout is rejected.
 
 use mwf::*;
 use serial_test::serial;
@@ -35,6 +36,12 @@ async fn test_mwf_rejects_invalid_configuration() {
     configuration.worker_default_config.priority_channel_capacity = 0;
     configuration.log_file_path = None;
     invalid_configurations.push(("worker_priority_channel_capacity", configuration));
+
+    // Default worker channel reservation timeout must be greater than zero.
+    let mut configuration = MWFConfig::default();
+    configuration.worker_default_config.channel_reservation_timeout_ms = 0;
+    configuration.log_file_path = None;
+    invalid_configurations.push(("worker_channel_reservation_timeout_ms", configuration));
 
     // Error event buffer capacity must be greater than zero.
     let mut configuration = MWFConfig::default();

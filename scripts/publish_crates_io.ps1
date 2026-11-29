@@ -78,12 +78,17 @@ try {
     }
 
     # Require the release tag for the Cargo package version to exist locally or on origin.
-    # The tag is not required to point to the current HEAD; later commits are allowed.
+    # The tag must point to the exact commit that is being published.
     $tag = "v$version"
+    $tagRef = "refs/tags/$tag"
+    $peeledTagRef = "$tagRef^{}"
     $localTag = (Invoke-NativeCommand -Command 'git' -Arguments @('tag', '--list', $tag) -Quiet).Trim()
     $tagLocation = $null
+    $tagCommit = $null
 
     if ($localTag -eq $tag) {
+        # Resolve annotated and lightweight local tags to their target commit.
+        $tagCommit = (Invoke-NativeCommand -Command 'git' -Arguments @('rev-parse', '--verify', "$tagRef^{commit}") -Quiet).Trim()
         $tagLocation = 'local repository'
     }
     else {
@@ -92,12 +97,37 @@ try {
             throw "Release tag '$tag' was not found locally and no origin remote is configured."
         }
 
-        $remoteTag = (Invoke-NativeCommand -Command 'git' -Arguments @('ls-remote', '--tags', 'origin', "refs/tags/$tag") -Quiet).Trim()
-        if ([string]::IsNullOrWhiteSpace($remoteTag)) {
+        # Query both the tag object and its peeled commit (for annotated tags).
+        $remoteTagOutput = Invoke-NativeCommand -Command 'git' -Arguments @('ls-remote', '--tags', 'origin', $tagRef, $peeledTagRef) -Quiet
+        if ([string]::IsNullOrWhiteSpace($remoteTagOutput)) {
             throw "Release tag '$tag' was not found in the local repository or on origin."
         }
 
+        $remoteTagEntries = @{}
+        foreach ($line in ($remoteTagOutput -split '\r?\n')) {
+            $fields = $line.Trim() -split '\s+'
+            if ($fields.Count -eq 2) {
+                $remoteTagEntries[$fields[1]] = $fields[0]
+            }
+        }
+
+        # Prefer the peeled commit for annotated tags; lightweight tags point directly to a commit.
+        if ($remoteTagEntries.ContainsKey($peeledTagRef)) {
+            $tagCommit = $remoteTagEntries[$peeledTagRef]
+        }
+        elseif ($remoteTagEntries.ContainsKey($tagRef)) {
+            $tagCommit = $remoteTagEntries[$tagRef]
+        }
+        else {
+            throw "Could not resolve release tag '$tag' to a commit on origin."
+        }
+
         $tagLocation = 'origin'
+    }
+
+    $headCommit = (Invoke-NativeCommand -Command 'git' -Arguments @('rev-parse', '--verify', 'HEAD^{commit}') -Quiet).Trim()
+    if ($tagCommit -ne $headCommit) {
+        throw "Release tag '$tag' points to commit '$tagCommit', but HEAD points to '$headCommit'. Checkout the tagged commit before publishing."
     }
 
     $head = (Invoke-NativeCommand -Command 'git' -Arguments @('log', '-1', '--oneline') -Quiet).Trim()

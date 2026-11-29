@@ -88,3 +88,33 @@ async fn test_worker_invalid_configuration() {
 
     MWF::close().unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn test_worker_configuration_with_one_millisecond_timeout() {
+    MWF::init().unwrap();
+
+    MWF::register_worker_type::<SimulationWorker>().unwrap();
+
+    let parent_id = EntityID::new_external("MAIN");
+
+    // Configure the worker with the minimum valid reservation timeout.
+    let worker_configuration = WorkerConfig { channel_reservation_timeout_ms: 1, ..Default::default() };
+
+    let worker_id = MWFWrk::spawn_worker_with_config(&SimulationWorker::worker_type_id(), &parent_id, &worker_configuration).unwrap();
+
+    let init_data = SimulationWorkerConfig { init_delay_ms: 0, close_delay_ms: 0, simulation_behavior: SimulationBehavior::DoNothing, wait_children_close: false, wait_children_close_timeout_ms: None };
+
+    // Initialize the worker.
+    MWFWrk::init_worker(&worker_id, &init_data).await.unwrap();
+    MWFWrk::wait_worker_init(&worker_id, Some(1000)).await.unwrap();
+
+    // Verify that the message can be admitted and processed with a 1 ms reservation timeout.
+    // No operation-level timeout is applied.
+    MWFWrk::send_message_and_wait(&parent_id, &worker_id, &"MESSAGE_WITH_1MS_TIMEOUT", MessageWaitMode::WaitThisMessage, &(), None).await.unwrap();
+
+    // Abort the worker to keep this test focused on message admission.
+    MWFWrk::abort_worker(&worker_id).unwrap();
+
+    MWF::close().unwrap();
+}
