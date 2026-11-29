@@ -32,7 +32,7 @@ pub(crate) use message_inheritance_context::MessageInheritanceContext;
 pub use message_instance_id::MessageInstanceID;
 pub(crate) use message_wait_data::MessageWaitData;
 pub use message_wait_mode::MessageWaitMode;
-pub use worker_configuration::WorkerConfiguration;
+pub use worker_configuration::WorkerConfig;
 pub(crate) use worker_constructor::WorkerConstructor;
 pub(crate) use worker_data::WorkerData;
 pub use worker_error::WorkerError;

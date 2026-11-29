@@ -5,7 +5,7 @@ use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Error, Write};
 use std::path::{Path, PathBuf};
 
-use crate::mwf::MWFConfiguration;
+use crate::mwf::MWFConfig;
 use crate::mwf::MWFError;
 use crate::mwf_log::{LogEvent, LogList, LogOutputFormat, LoggingData};
 
@@ -27,7 +27,7 @@ const LOG_FILE_FULL_MESSAGE: &str = "Maximum log file size reached.\n\
 ///
 /// Existing MWF log files are truncated.
 /// Existing non-MWF files are never modified.
-pub(crate) fn init_log_file(configuration: &mut MWFConfiguration) -> Result<File, MWFError> {
+pub(crate) fn init_log_file(configuration: &mut MWFConfig) -> Result<File, MWFError> {
     let log_file_path = configuration.log_file_path.as_ref().ok_or(MWFError::Logging_LogFileInvalidPath)?;
 
     // Find a reusable MWF log file.

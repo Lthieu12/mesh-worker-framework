@@ -92,7 +92,7 @@ impl MWFWrk {
             }
 
             let normal_sender_channel = mwf_data.worker_registry.get_worker_normal_channel(worker_id)?;
-            let worker_configuration = mwf_data.worker_registry.get_worker_configuration(worker_id)?;
+            let worker_configuration = mwf_data.worker_registry.get_worker_config(worker_id)?;
 
             (normal_sender_channel, worker_configuration.channel_reservation_timeout_ms)
         };

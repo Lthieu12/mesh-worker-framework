@@ -23,24 +23,24 @@ async fn test_worker_configuration() {
     let parent_id = EntityID::new_external("MAIN");
 
     // Retrieve the framework default configuration.
-    let default_configuration = MWF::get_configuration().unwrap().worker_default_configuration;
+    let default_configuration = MWF::get_config().unwrap().worker_default_configuration;
 
     // Spawn a worker using the framework default configuration.
     let default_worker_id = MWFWrk::spawn_worker(&SimulationWorker::worker_type_id(), &parent_id).unwrap();
 
-    let default_worker_config = MWFWrk::get_worker_configuration(&default_worker_id).unwrap();
+    let default_worker_config = MWFWrk::get_worker_config(&default_worker_id).unwrap();
 
     assert_eq!(default_worker_config.normal_channel_capacity, default_configuration.normal_channel_capacity);
     assert_eq!(default_worker_config.priority_channel_capacity, default_configuration.priority_channel_capacity);
     assert_eq!(default_worker_config.channel_reservation_timeout_ms, default_configuration.channel_reservation_timeout_ms);
 
     // Spawn a worker using a custom configuration.
-    let custom_configuration = WorkerConfiguration { normal_channel_capacity: 3, priority_channel_capacity: 2, channel_reservation_timeout_ms: 321 };
+    let custom_configuration = WorkerConfig { normal_channel_capacity: 3, priority_channel_capacity: 2, channel_reservation_timeout_ms: 321 };
 
     let custom_worker_id = MWFWrk::spawn_worker_with_config(&SimulationWorker::worker_type_id(), &parent_id, &custom_configuration).unwrap();
 
     // Verify the configuration stored for the worker.
-    let actual_configuration = MWFWrk::get_worker_configuration(&custom_worker_id).unwrap();
+    let actual_configuration = MWFWrk::get_worker_config(&custom_worker_id).unwrap();
 
     assert_eq!(actual_configuration.normal_channel_capacity, 3);
     assert_eq!(actual_configuration.priority_channel_capacity, 2);
@@ -78,7 +78,7 @@ async fn test_worker_invalid_configuration() {
 
     let parent_id = EntityID::new_external("MAIN");
 
-    let invalid_configurations = [WorkerConfiguration { normal_channel_capacity: 0, ..Default::default() }, WorkerConfiguration { priority_channel_capacity: 0, ..Default::default() }, WorkerConfiguration { channel_reservation_timeout_ms: 0, ..Default::default() }];
+    let invalid_configurations = [WorkerConfig { normal_channel_capacity: 0, ..Default::default() }, WorkerConfig { priority_channel_capacity: 0, ..Default::default() }, WorkerConfig { channel_reservation_timeout_ms: 0, ..Default::default() }];
 
     for configuration in invalid_configurations {
         let result = MWFWrk::spawn_worker_with_config(&SimulationWorker::worker_type_id(), &parent_id, &configuration);

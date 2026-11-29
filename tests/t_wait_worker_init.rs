@@ -34,7 +34,7 @@ use async_trait::async_trait;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use mwf::{EntityID, MWF, MWFConfiguration, MWFError, MWFWrk, MessageData, Worker, WorkerError, WorkerMessage, WorkerTypeID};
+use mwf::{EntityID, MWF, MWFConfig, MWFError, MWFWrk, MessageData, Worker, WorkerError, WorkerMessage, WorkerTypeID};
 
 // Serialize tests sharing the global MWF state.
 static TEST_MUTEX: Mutex<()> = Mutex::new(());
@@ -70,10 +70,10 @@ where
 
 /// Initializes MWF without creating a log file.
 fn init_test_mwf() {
-    let mut configuration = MWFConfiguration::default();
+    let mut configuration = MWFConfig::default();
     configuration.log_file_path = None;
 
-    MWF::init_with_configuration(configuration).expect("Failed to initialize MWF");
+    MWF::init_with_config(configuration).expect("Failed to initialize MWF");
 }
 
 /// Worker used to test abort during initialization.

@@ -27,7 +27,7 @@ use std::task::Poll;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use mwf::{MWF, MWFConfiguration, MWFErr, MWFLog};
+use mwf::{MWF, MWFConfig, MWFErr, MWFLog};
 
 // Serialize tests sharing the global MWF state.
 static TEST_MUTEX: Mutex<()> = Mutex::new(());
@@ -75,10 +75,10 @@ async fn wait_log_returns_none_when_mwf_is_closed() {
     let _test_guard = TEST_MUTEX.lock().expect("Test mutex poisoned");
 
     // Initialize MWF without creating a log file.
-    let mut configuration = MWFConfiguration::default();
+    let mut configuration = MWFConfig::default();
     configuration.log_file_path = None;
 
-    MWF::init_with_configuration(configuration).expect("Failed to initialize MWF");
+    MWF::init_with_config(configuration).expect("Failed to initialize MWF");
 
     // Start waiting for log events and ensure the future is pending.
     let (waiter_handle, pending_receiver) = spawn_wait_until_pending(MWFLog::wait_log(None));
@@ -102,10 +102,10 @@ async fn wait_error_returns_none_when_mwf_is_closed() {
     let _test_guard = TEST_MUTEX.lock().expect("Test mutex poisoned");
 
     // Initialize MWF without creating a log file.
-    let mut configuration = MWFConfiguration::default();
+    let mut configuration = MWFConfig::default();
     configuration.log_file_path = None;
 
-    MWF::init_with_configuration(configuration).expect("Failed to initialize MWF");
+    MWF::init_with_config(configuration).expect("Failed to initialize MWF");
 
     // Start waiting for error events and ensure the future is pending.
     let (waiter_handle, pending_receiver) = spawn_wait_until_pending(MWFErr::wait_error(None));

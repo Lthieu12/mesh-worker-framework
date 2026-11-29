@@ -1,5 +1,5 @@
 use super::TimestampFormat::LocalTime;
-use super::{TimestampFormat, WorkerDefaultConfiguration};
+use super::{TimestampFormat, WorkerDefaultConfig};
 use std::path::PathBuf;
 
 /// Configuration options for the MWF framework.
@@ -22,7 +22,7 @@ use std::path::PathBuf;
 /// };
 /// ```
 #[derive(Debug, Clone)]
-pub struct MWFConfiguration {
+pub struct MWFConfig {
     /// Timestamp format used by MWF.
     pub timestamp_format: TimestampFormat,
 
@@ -42,16 +42,16 @@ pub struct MWFConfiguration {
     pub log_file_max_size_bytes: u64,
 
     /// Default configuration applied to workers.
-    pub worker_default_configuration: WorkerDefaultConfiguration,
+    pub worker_default_configuration: WorkerDefaultConfig,
 }
 
-impl Default for MWFConfiguration {
+impl Default for MWFConfig {
     fn default() -> Self {
         let mut log_file_path = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("mwf.exe"));
         log_file_path.set_file_name("mwf.log");
 
         let log_file_max_size_bytes = 10 * 1024 * 1024;
 
-        Self { timestamp_format: LocalTime, error_event_buffer_capacity: 100, log_event_buffer_capacity: 500, log_file_path: Some(log_file_path), log_file_max_size_bytes, worker_default_configuration: WorkerDefaultConfiguration::default() }
+        Self { timestamp_format: LocalTime, error_event_buffer_capacity: 100, log_event_buffer_capacity: 500, log_file_path: Some(log_file_path), log_file_max_size_bytes, worker_default_configuration: WorkerDefaultConfig::default() }
     }
 }

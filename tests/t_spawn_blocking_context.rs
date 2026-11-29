@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
-use mwf::{EntityID, MWF, MWFConfiguration, MWFError, MWFWrk, MessageData, Worker, WorkerError, WorkerID, WorkerMessage, WorkerTypeID};
+use mwf::{EntityID, MWF, MWFConfig, MWFError, MWFWrk, MessageData, Worker, WorkerError, WorkerID, WorkerMessage, WorkerTypeID};
 
 // Data used to synchronize the test with the blocking closure.
 #[derive(Clone)]
@@ -73,8 +73,8 @@ impl Worker for BlockingWorker {
     }
 }
 
-fn test_configuration() -> MWFConfiguration {
-    let mut configuration = MWFConfiguration::default();
+fn test_configuration() -> MWFConfig {
+    let mut configuration = MWFConfig::default();
 
     // Prevent the test from creating a log file.
     configuration.log_file_path = None;
@@ -86,7 +86,7 @@ fn test_configuration() -> MWFConfiguration {
 #[serial]
 async fn spawn_blocking_preserves_worker_context_after_abort_and_reinit() {
     // Initialize the first MWF instance.
-    MWF::init_with_configuration(test_configuration()).unwrap();
+    MWF::init_with_config(test_configuration()).unwrap();
     MWF::register_worker_type::<BlockingWorker>().unwrap();
 
     let parent_id = EntityID::new_external("test-parent");
@@ -114,7 +114,7 @@ async fn spawn_blocking_preserves_worker_context_after_abort_and_reinit() {
     MWF::close().unwrap();
 
     // Initialize a new MWF instance.
-    MWF::init_with_configuration(test_configuration()).unwrap();
+    MWF::init_with_config(test_configuration()).unwrap();
     MWF::register_worker_type::<BlockingWorker>().unwrap();
 
     // Create a valid receiver in the new instance.

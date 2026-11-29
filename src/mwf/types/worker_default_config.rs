@@ -2,7 +2,7 @@
 ///
 /// It is recommended to use `..Default::default()` when overriding only some fields.
 #[derive(Debug, Clone)]
-pub struct WorkerDefaultConfiguration {
+pub struct WorkerDefaultConfig {
     /// Capacity of normal worker event queues (must be >= 1).
     pub normal_channel_capacity: usize,
 
@@ -13,7 +13,7 @@ pub struct WorkerDefaultConfiguration {
     pub channel_reservation_timeout_ms: u64,
 }
 
-impl Default for WorkerDefaultConfiguration {
+impl Default for WorkerDefaultConfig {
     fn default() -> Self {
         Self { normal_channel_capacity: 50, priority_channel_capacity: 10, channel_reservation_timeout_ms: 1000 }
     }

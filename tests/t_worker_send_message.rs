@@ -384,8 +384,8 @@ async fn test_send_priority_message_racing_with_worker_close() {
     const MESSAGE_PENDING: &str = "PENDING";
 
     // Use small channels to control the test scenario.
-    let configuration = MWFConfiguration { worker_default_configuration: WorkerDefaultConfiguration { normal_channel_capacity: 1, priority_channel_capacity: 1, ..Default::default() }, log_file_path: None, ..Default::default() };
-    MWF::init_with_configuration(configuration).unwrap();
+    let configuration = MWFConfig { worker_default_configuration: WorkerDefaultConfig { normal_channel_capacity: 1, priority_channel_capacity: 1, ..Default::default() }, log_file_path: None, ..Default::default() };
+    MWF::init_with_config(configuration).unwrap();
 
     MWFLog::set_log_mode(LogMode::LogAll, None).unwrap();
     MWF::register_worker_type::<SimulationWorker>().unwrap();

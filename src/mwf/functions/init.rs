@@ -1,5 +1,5 @@
 use super::super::MWF;
-use super::super::MWFConfiguration;
+use super::super::MWFConfig;
 use crate::mwf::MWFError;
 
 impl MWF {
@@ -21,6 +21,6 @@ impl MWF {
         "\n```\n\n",
     )]
     pub fn init() -> Result<(), MWFError> {
-        Self::init_with_configuration(MWFConfiguration::default())
+        Self::init_with_config(MWFConfig::default())
     }
 }

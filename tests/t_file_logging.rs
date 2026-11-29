@@ -24,9 +24,9 @@ async fn test_file_logging() {
     use std::fs;
 
     // Configure MWF.
-    let configuration = MWFConfiguration { log_file_max_size_bytes: 4096, ..Default::default() };
+    let configuration = MWFConfig { log_file_max_size_bytes: 4096, ..Default::default() };
 
-    MWF::init_with_configuration(configuration).unwrap();
+    MWF::init_with_config(configuration).unwrap();
 
     let log_file_path = MWFLog::get_log_file_path().unwrap().unwrap();
 

@@ -126,9 +126,9 @@ async fn test_mwf_err_worker_failures() {
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
 async fn test_mwf_err_buffer_overflow() {
-    let configuration = MWFConfiguration { error_event_buffer_capacity: 10, log_event_buffer_capacity: 10, ..Default::default() };
+    let configuration = MWFConfig { error_event_buffer_capacity: 10, log_event_buffer_capacity: 10, ..Default::default() };
 
-    MWF::init_with_configuration(configuration).unwrap();
+    MWF::init_with_config(configuration).unwrap();
     MWF::register_worker_type::<SimulationWorker>().unwrap();
 
     let worker_id = MWFWrk::spawn_worker(&SimulationWorker::worker_type_id(), &EntityID::new_external("Test")).unwrap();

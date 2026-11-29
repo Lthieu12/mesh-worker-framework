@@ -3,7 +3,7 @@ use crate::mwf::MWF;
 use crate::mwf::MWF_DATA;
 use crate::mwf::MWFError;
 use crate::mwf::MWFPanic;
-use crate::mwf_wrk::types::{EntityID, WorkerConfiguration, WorkerID, WorkerTypeID};
+use crate::mwf_wrk::types::{EntityID, WorkerConfig, WorkerID, WorkerTypeID};
 
 impl MWFWrk {
     /// Spawns a worker using the provided configuration.
@@ -20,7 +20,7 @@ impl MWFWrk {
     /// # Returns
     ///
     /// The identifier of the newly spawned worker, or an error if the operation fails.
-    pub fn spawn_worker_with_config<TWorkerTypeID>(worker_type_id: &TWorkerTypeID, parent_id: &EntityID, worker_config: &WorkerConfiguration) -> Result<WorkerID, MWFError>
+    pub fn spawn_worker_with_config<TWorkerTypeID>(worker_type_id: &TWorkerTypeID, parent_id: &EntityID, worker_config: &WorkerConfig) -> Result<WorkerID, MWFError>
     where
         TWorkerTypeID: Into<WorkerTypeID> + Clone,
     {

@@ -89,7 +89,7 @@ async fn create_test_worker(normal_channel_capacity: usize, priority_channel_cap
     let (received_message_sender, received_message_receiver) = mpsc::unbounded_channel();
     let blocker_release = Arc::new(Semaphore::new(0));
 
-    let worker_configuration = WorkerConfiguration { normal_channel_capacity, priority_channel_capacity, channel_reservation_timeout_ms };
+    let worker_configuration = WorkerConfig { normal_channel_capacity, priority_channel_capacity, channel_reservation_timeout_ms };
 
     let parent_id = EntityID::new_external("MAIN");
     let worker_id = MWFWrk::spawn_worker_with_config(&ReservationTimeoutTestWorker::worker_type_id(), &parent_id, &worker_configuration).unwrap();

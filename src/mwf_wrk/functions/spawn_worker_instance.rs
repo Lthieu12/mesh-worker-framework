@@ -6,7 +6,7 @@ use crate::mwf::MWFPanic;
 use crate::mwf_log::LogAction;
 use crate::mwf_log::LogStatus;
 use crate::mwf_wrk::traits::Worker;
-use crate::mwf_wrk::types::{EntityID, WorkerConfiguration, WorkerID, WorkerState, WorkerTypeID};
+use crate::mwf_wrk::types::{EntityID, WorkerConfig, WorkerID, WorkerState, WorkerTypeID};
 use crate::worker_registry::WorkerRegistrationData;
 use crate::worker_task::spawn_worker_task;
 use std::time::Instant;
@@ -27,11 +27,11 @@ impl MWFWrk {
     /// # Returns
     ///
     /// The identifier of the newly spawned worker, or an error if the operation fails.
-    pub(crate) fn spawn_worker_instance(worker_type_id: WorkerTypeID, worker: Box<dyn Worker + Send>, parent_id: &EntityID, worker_config_override: Option<WorkerConfiguration>) -> Result<WorkerID, MWFError> {
+    pub(crate) fn spawn_worker_instance(worker_type_id: WorkerTypeID, worker: Box<dyn Worker + Send>, parent_id: &EntityID, worker_config_override: Option<WorkerConfig>) -> Result<WorkerID, MWFError> {
         let mut mwf_data_guard = MWF_WRK_DATA.write().expect(MWFPanic::MWFWrkData_WriteLockPoisoned.message());
         let mwf_data = mwf_data_guard.as_mut().ok_or(MWFError::Framework_NotInitialized)?;
 
-        let worker_config = worker_config_override.unwrap_or_else(|| WorkerConfiguration::from(mwf_data.worker_default_configuration.clone()));
+        let worker_config = worker_config_override.unwrap_or_else(|| WorkerConfig::from(mwf_data.worker_default_configuration.clone()));
 
         // Child workers can only be attached to an
         // initialized parent worker.

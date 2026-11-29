@@ -1,4 +1,4 @@
-use crate::MWFConfiguration;
+use crate::MWFConfig;
 use crate::worker_type_registry::WorkerTypeRegistry;
 
 /// Internal MWF runtime data.
@@ -8,12 +8,12 @@ pub(crate) struct MWFData {
     pub(crate) worker_type_registry: WorkerTypeRegistry,
 
     /// Configuration used to initialize MWF.
-    pub(crate) configuration: MWFConfiguration,
+    pub(crate) configuration: MWFConfig,
 }
 
 impl MWFData {
     /// Creates the internal MWF runtime data.
-    pub(crate) fn new(configuration: MWFConfiguration) -> Self {
+    pub(crate) fn new(configuration: MWFConfig) -> Self {
         Self { worker_type_registry: WorkerTypeRegistry::new(), configuration }
     }
 }

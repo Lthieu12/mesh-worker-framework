@@ -10,7 +10,7 @@ use tokio::task::JoinHandle;
 use crate::channel::{WorkerNormalSenderChannel, WorkerPrioritySenderChannel};
 use crate::mwf::MWFInstanceID;
 use crate::mwf::{MWFError, MWFPanic};
-use crate::mwf_wrk::types::{EntityID, WorkerConfiguration, WorkerID, WorkerInfo, WorkerState, WorkerTypeID};
+use crate::mwf_wrk::types::{EntityID, WorkerConfig, WorkerID, WorkerInfo, WorkerState, WorkerTypeID};
 
 /// Information associated with a registered worker.
 #[derive(Debug)]
@@ -25,7 +25,7 @@ pub(crate) struct RegistryEntry {
     pub(crate) worker_state: WorkerState,
 
     /// Configuration specific to this worker.
-    pub(crate) worker_configuration: WorkerConfiguration,
+    pub(crate) worker_configuration: WorkerConfig,
 
     /// Channel used to send commands to the worker.
     pub(crate) normal_sender_channel: WorkerNormalSenderChannel,
@@ -39,7 +39,7 @@ pub(crate) struct RegistryEntry {
 
 impl RegistryEntry {
     /// Create a registry entry for a newly created worker.
-    fn new(worker_type_id: WorkerTypeID, parent_id: EntityID, worker_configuration: WorkerConfiguration, normal_sender_channel: WorkerNormalSenderChannel, priority_sender_channel: WorkerPrioritySenderChannel, join_handle: JoinHandle<()>) -> Self {
+    fn new(worker_type_id: WorkerTypeID, parent_id: EntityID, worker_configuration: WorkerConfig, normal_sender_channel: WorkerNormalSenderChannel, priority_sender_channel: WorkerPrioritySenderChannel, join_handle: JoinHandle<()>) -> Self {
         Self { worker_type_id, parent_id, worker_state: WorkerState::Created, worker_configuration, normal_sender_channel, priority_sender_channel, join_handle: Some(join_handle) }
     }
 }
@@ -53,7 +53,7 @@ pub(crate) struct WorkerRegistrationData {
     pub(crate) parent_id: EntityID,
 
     /// Configuration specific to this worker.
-    pub(crate) worker_config: WorkerConfiguration,
+    pub(crate) worker_config: WorkerConfig,
 
     /// Channel used to send commands to the worker.
     pub(crate) normal_sender_channel: WorkerNormalSenderChannel,
@@ -292,7 +292,7 @@ impl Registry {
     }
 
     /// Retrieve the configuration associated with a worker.
-    pub(crate) fn get_worker_configuration(&self, worker_id: &WorkerID) -> Result<WorkerConfiguration, MWFError> {
+    pub(crate) fn get_worker_config(&self, worker_id: &WorkerID) -> Result<WorkerConfig, MWFError> {
         let registry_entry = self.worker_map.get(worker_id).ok_or(MWFError::Worker_NotFound)?;
 
         Ok(registry_entry.worker_configuration.clone())

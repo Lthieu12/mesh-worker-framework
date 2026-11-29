@@ -149,7 +149,7 @@ pub(crate) fn get_sender_channel(sender_id: &EntityID, receiver_id: &WorkerID, c
     validate_sender_and_receiver(&mwf_data.worker_registry, sender_id, receiver_id)?;
 
     // Retrieve the worker-specific reservation timeout.
-    let worker_configuration = mwf_data.worker_registry.get_worker_configuration(receiver_id)?;
+    let worker_configuration = mwf_data.worker_registry.get_worker_config(receiver_id)?;
     let timeout_ms = worker_configuration.channel_reservation_timeout_ms;
 
     // Retrieve the communication channel associated with the receiver.

@@ -157,9 +157,9 @@ async fn test_mwf_log_messages() {
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
 async fn test_mwf_log_buffer_overflow() {
-    let config = MWFConfiguration { log_event_buffer_capacity: 10, ..Default::default() };
+    let config = MWFConfig { log_event_buffer_capacity: 10, ..Default::default() };
 
-    MWF::init_with_configuration(config).unwrap();
+    MWF::init_with_config(config).unwrap();
     MWF::register_worker_type::<SimulationWorker>().unwrap();
 
     MWFLog::set_log_mode(LogMode::LogAll, None).unwrap();

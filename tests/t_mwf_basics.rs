@@ -49,7 +49,7 @@ mod tests {
     fn test_mwf_get_configuration() {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         runtime.block_on(async {
-            let mut configuration = MWFConfiguration::default();
+            let mut configuration = MWFConfig::default();
             configuration.worker_default_configuration.normal_channel_capacity = 23;
             configuration.worker_default_configuration.priority_channel_capacity = 7;
             configuration.timestamp_format = TimestampFormat::UtcTime;
@@ -58,9 +58,9 @@ mod tests {
             configuration.log_file_path = None;
             configuration.log_file_max_size_bytes = 2048;
 
-            assert!(MWF::init_with_configuration(configuration.clone()).is_ok());
+            assert!(MWF::init_with_config(configuration.clone()).is_ok());
 
-            let actual_configuration = MWF::get_configuration().unwrap();
+            let actual_configuration = MWF::get_config().unwrap();
 
             assert_eq!(actual_configuration.worker_default_configuration.normal_channel_capacity, configuration.worker_default_configuration.normal_channel_capacity);
             assert_eq!(actual_configuration.worker_default_configuration.priority_channel_capacity, configuration.worker_default_configuration.priority_channel_capacity);

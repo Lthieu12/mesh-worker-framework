@@ -21,7 +21,7 @@ mod mwf_wrk;
 pub mod dev_support;
 
 // Public MWF API
-pub use mwf::{MWF, MWFConfiguration, MWFInfo, TimestampFormat, WorkerDefaultConfiguration};
+pub use mwf::{MWF, MWFConfig, MWFInfo, TimestampFormat, WorkerDefaultConfig};
 pub use mwf_err::{ErrorEvent, ErrorInstanceID, ErrorList, ErrorOutputFormat, MWFErr};
 pub use mwf_log::{LogAction, LogEvent, LogInstanceID, LogList, LogMode, LogOutputFormat, LogStatus, MWFLog};
 pub use mwf_wrk::MWFWrk;
@@ -29,5 +29,5 @@ pub use mwf_wrk::MWFWrk;
 pub use mwf::MWFError;
 
 pub use mwf_wrk::Worker;
-pub use mwf_wrk::types::{EntityID, ExternalID, WorkerConfiguration, WorkerError, WorkerID, WorkerInfo, WorkerList, WorkerOutputFormat, WorkerState, WorkerStatus, WorkerTypeID};
+pub use mwf_wrk::types::{EntityID, ExternalID, WorkerConfig, WorkerError, WorkerID, WorkerInfo, WorkerList, WorkerOutputFormat, WorkerState, WorkerStatus, WorkerTypeID};
 pub use mwf_wrk::types::{MessageData, MessageID, MessageWaitMode, WorkerMessage};
