@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **Worker closure**
   - `MWFWrk::close_worker()` now restores the worker to the `Initialized` state if channel reservation times out, the channel is closed before admission, or the operation is cancelled before the Close command is queued.
-  - Close commands remain ordered after commands already admitted to the normal channel.
+  - Close commands remain ordered after all commands already admitted to the normal and priority channels.
 
 - **Send-and-wait timeout semantics**
   - Changed the behavior of `timeout_ms` in `send_message_and_wait()` and `send_priority_message_and_wait()`.
@@ -48,14 +48,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Renamed `MWFConfiguration` to `MWFConfig`.
 - Renamed `MWF::init_with_configuration()` to `MWF::init_with_config()`.
 - Renamed `MWF::get_configuration()` to `MWF::get_config()`.
-- Moved `worker_normal_channel_capacity` and `worker_priority_channel_capacity` from `MWFConfig` into the nested `worker_default_configuration` field, using `normal_channel_capacity` and `priority_channel_capacity`.
+- Moved `worker_normal_channel_capacity` and `worker_priority_channel_capacity` from `MWFConfig` into the nested `worker_default_config` field, using `normal_channel_capacity` and `priority_channel_capacity`.
 - Added `channel_reservation_timeout_ms` to the public `WorkerStatus` structure. Applications constructing `WorkerStatus` directly or destructuring all its fields must account for this new field.
 
   Example configuration:
 
   ```rust
   let config = MWFConfig {
-      worker_default_configuration: WorkerDefaultConfig {
+      worker_default_config: WorkerDefaultConfig {
           normal_channel_capacity: 100,
           ..Default::default()
       },

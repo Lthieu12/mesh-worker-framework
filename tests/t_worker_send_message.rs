@@ -507,15 +507,7 @@ async fn test_send_priority_message_racing_with_worker_close() {
     // All messages admitted before closing must have been processed.
     // Messages whose completion wait timed out are not cancelled.
     // The message still waiting for channel capacity must never reach the callback.
-    assert_eq!(
-        processed_message_ids,
-        vec![
-            MESSAGE_BLOCKING.to_string(),
-            MESSAGE_QUEUED_PRIORITY.to_string(),
-            MESSAGE_TIMEOUT.to_string(),
-            MESSAGE_TIMEOUT.to_string(),
-        ]
-    );
+    assert_eq!(processed_message_ids, vec![MESSAGE_BLOCKING.to_string(), MESSAGE_QUEUED_PRIORITY.to_string(), MESSAGE_TIMEOUT.to_string(), MESSAGE_TIMEOUT.to_string(),]);
 }
 
 // MWF uses a global runtime instance.
